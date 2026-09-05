@@ -1,0 +1,26 @@
+2026-09-05 Phase 0 Task 4 evidence
+
+Scope:
+- Added immutable exhaustive job-state transitions, ordered fail-closed action policies, canonical SHA-256 approval bindings, stale/replay protection, recursive redaction, UTF-8 byte caps, and a durable versioned job/audit store.
+- The store uses a mode-0700 state directory, mode-0600 snapshot, single-writer locking, serialized revision checks, unique same-directory temporary files, file fsync, atomic rename, and directory fsync.
+
+TDD evidence:
+- RED: all four new job unit suites failed because the `server/jobs` modules did not exist.
+- GREEN: job unit tests passed 119/119 and durable-store integration tests passed 13/13.
+
+Real-harness scenarios executed:
+- Exhaustive 100-pair valid/invalid state-transition matrix.
+- Close/reload and real child-process SIGKILL/reload during a mid-job durable snapshot.
+- Concurrent revision serialization and atomic concurrent approval consumption.
+- Second-writer rejection and race-safe stale-lock recovery.
+- Injected pre-rename failure preserving the prior snapshot, plus post-rename failure reconciliation that prevents committed-state loss.
+- Corrupt snapshot rejection with original bytes preserved and typed recovery guidance.
+- Stale, lifecycle-invalidated, duplicate, and replayed approval rejection across reload.
+- Recursive credential/env-assignment redaction, redacted transition reasons, bounded UTF-8 output, and hash-chained append-only audit events.
+
+Observed results:
+- Job tests passed 121/121 unit and 14/14 integration.
+- Job-module coverage passed at 98.89% statements, 91.05% branches, 100% functions, and 98.89% lines.
+- Full Phase 0 gate passed with 157 unit tests, 40 integration tests, 197 coverage tests, and 2 production-build E2E tests.
+- Independent security/code review found four HIGH issues; all received regression fixes and final re-review returned PASS with no HIGH or CRITICAL findings.
+- A later phase-wide review found and fixed an approval-to-execution bypass, standalone token-family leaks, audit metadata collisions, and existing-state permission repair; their RED regressions now pass.

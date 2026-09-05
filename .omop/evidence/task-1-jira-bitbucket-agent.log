@@ -1,0 +1,29 @@
+2026-09-05 Phase 0 Task 1 evidence
+
+Scope:
+- Established deterministic local harness for unit, integration, coverage, and browser tests.
+- Enforced changed-module coverage threshold >= 80%.
+
+Real-harness checks executed:
+- `npm run lint`
+- `npm run typecheck`
+- `npm test`
+- `npm run test:integration`
+- `npm run coverage`
+- `npm run build`
+- `npm run test:e2e`
+
+Observed results:
+- TDD RED proof: the harness regression suite failed 2 tests while lint was narrowly scoped and Playwright used fixed port 4173; after remediation the same suite passed 4/4.
+- `npm run lint` checked the complete repository (46 files) with no diagnostics.
+- `npm test` passed with 157 unit/security tests; the full coverage run passed with 197 tests.
+- `npm run test:integration` passed with 40 live integration tests.
+- `npm run coverage` enforced 80% per file and passed with 98.41% statements, 88.86% branches, 100% functions, and 98.41% lines overall.
+- `npm run build` passed for the production web bundle.
+- `npm run test:e2e` passed with 2 Playwright tests against the built app.
+
+Harness notes:
+- Integration tests use a real `node:http` app server bound to port 0 and a real loopback provider wire server.
+- Browser tests execute against the built production app path on an OS-assigned ephemeral port, not mocked component renders.
+- Secret-scanner regressions cover GitHub, npm, Slack, Google, GitLab, Atlassian, private-key, cloud-key, and generic credential-assignment families without printing matched values.
+- No paid external services, Jira, Bitbucket, or user repositories were contacted.

@@ -1,0 +1,42 @@
+{
+  "version": 2,
+  "roots": ["/Users/you/Dev"],
+  "emails": ["you@work.com", "you@personal.com"],
+  "provider": "anthropic",
+  "model": "claude-opus-5",
+  "baseUrl": "",
+  "excludeRepos": ["some-vendor-fork"],
+  "excludePaths": [".env", "package-lock.json", "dist/", "vendor/", "node_modules/"],
+  "language": "en",
+  "scanDepth": 2,
+  "allBranches": true,
+  "reportStyle": "",
+  "jira": {
+    "baseUrl": "https://your-site.atlassian.net",
+    "jql": "assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC"
+  },
+  "bitbucket": {
+    "baseUrl": "https://api.bitbucket.org/2.0",
+    "workspace": "your-workspace"
+  },
+  "mappings": [
+    {
+      "jiraProjectKey": "APP",
+      "jiraComponent": "backend",
+      "localRepository": "/Users/you/Dev/app",
+      "bitbucketWorkspace": "your-workspace",
+      "bitbucketRepository": "app"
+    }
+  ],
+  "automation": {
+    "autoCommit": false,
+    "autoPush": false,
+    "autoCreatePullRequest": false,
+    "autoCommentJira": false,
+    "autoTransitionJira": false
+  },
+  "agentBackend": {
+    "kind": "codex-cli",
+    "executable": "codex"
+  }
+}

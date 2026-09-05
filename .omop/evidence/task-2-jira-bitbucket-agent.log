@@ -1,0 +1,28 @@
+2026-09-05 Phase 0 Task 2 evidence
+
+Scope:
+- Added strict runtime and readonly contracts for Jira, Bitbucket, classification, jobs, approvals, policies, audits, redacted DTOs, and all three agent backends.
+- Added an explicit versioned configuration parser/migration with deterministic default JQL, normalized unique mappings, bounded scan depth, and five false automation defaults.
+
+TDD evidence:
+- RED: two focused suites failed because `shared/contracts.ts` and integration defaults did not exist.
+- GREEN: focused contract/config unit tests passed 12/12 and config round-trip/live HTTP integration tests passed 4/4.
+
+Real-harness checks executed:
+- `npm run lint`
+- `npm run typecheck`
+- `npm test`
+- `npm run test:integration`
+- `npm run coverage`
+- `npm run build`
+- `npm run security`
+
+Observed results:
+- Legacy, missing, malformed, and complete configuration paths are parsed through strict schemas; legacy credential selectors are discarded and new token-like/unknown fields are rejected without a disk write.
+- Configuration round-trip normalizes and deduplicates scalar lists and mappings, rejects ambiguous project/component mappings, and preserves scan-depth bounds.
+- Runtime schemas exhaustively validate classification, job, action, approval, audit, Jira/Bitbucket, redacted DTO, and agent-backend variants.
+- Full gate passed: 157 unit tests, 40 integration tests, 197 coverage tests, 2 E2E tests, build, typecheck, full lint, secret scan, and dependency audit.
+- Coverage passed per file at >=80%; overall results were 98.41% statements, 88.86% branches, 100% functions, and 98.41% lines. `shared/contracts.ts` reached 100% in all metrics.
+- Independent review initially found two HIGH mapping/schema defects; both received regression fixes and the re-review passed.
+
+No Jira, Bitbucket, LLM, credentials, or user repositories were contacted.

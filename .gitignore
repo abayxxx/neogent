@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.env
+neogent.config.json
+coverage/
+playwright-report/
+test-results/
+.playwright-mcp/
+.neogent/
