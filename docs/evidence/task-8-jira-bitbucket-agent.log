@@ -1,0 +1,23 @@
+Phase 1 Todo 8 — restricted validation runner
+Date: 2026-09-07
+
+Implemented:
+- Fixed test/typecheck/lint/build allowlist with trusted manifest digest and strict command parsing.
+- Contained executable resolution, constructed secret-free environment, private HOME/TMP, output caps,
+  FIFO concurrency, and cancellation/timeout process-group termination.
+- Detached process groups are also terminated after a successful leader exits, preventing orphaned
+  background children from mutating the worktree after validation.
+- macOS sandbox denies external user/temp data, external writes, and network; unsupported platforms fail closed.
+
+Verification:
+- Validation focused tests: 44 passed.
+- Validation coverage: 97.03% statements, 92.02% branches, 100% functions.
+- Real probes confirm external reads/writes/network fail and TERM-ignoring descendants are killed.
+- Forbidden lifecycle/deploy/install/shell commands and modified manifests fail before execution.
+
+Combined Phase 1 gate:
+- Lint and all TypeScript/type-contract checks passed.
+- Unit: 241 passed. Integration: 94 passed. E2E: 2 passed.
+- Coverage: 335 passed; 95.92% statements, 88.90% branches, 99.27% functions.
+- Production build, secret scan, dependency audit, and diff check passed.
+- Independent final code and security reviews passed with no remaining Critical, High, or Medium findings.

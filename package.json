@@ -11,7 +11,7 @@
     "dev": "concurrently -n server,web -c cyan,magenta \"tsx watch server/index.ts\" \"vite\"",
     "build": "vite build",
     "start": "NODE_ENV=production tsx server/index.ts",
-    "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit && tsc -p tsconfig.type-tests.json --noEmit",
     "lint": "biome check .",
     "test": "vitest run --project unit",
     "test:integration": "vitest run --project integration",

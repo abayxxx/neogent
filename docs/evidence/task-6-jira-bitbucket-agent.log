@@ -1,0 +1,16 @@
+Phase 1 Todo 6 — Bitbucket Cloud adapters
+Date: 2026-09-07
+
+Implemented:
+- Permanently read-only existing-PR client for metadata, commits, comments, diff/diffstat, and statuses.
+- Normalized status links accept only HTTPS URLs without embedded credentials.
+- Separate protected push and new-PR capabilities with no existing-PR mutation surface.
+- Dispatch-time branch proof revalidates job eligibility, containment, HEAD, branch, effective remote,
+  and unsafe Git configuration.
+- Push disables hooks, avoids force/upstream mutation, uses an exact refspec, and bounds/redacts output.
+
+Verification:
+- Bitbucket focused tests: 24 passed.
+- Per-file branch coverage: actions 82.75%, proof 87.69%, push 82.85%, read-only 89.33%.
+- Compile-time contract excludes approve/comment/decline/merge/update/delete methods.
+- Replay, forged proof, changed HEAD/remote, cross-origin pagination, and unauthorized writes fail closed.

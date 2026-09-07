@@ -57,7 +57,7 @@ Your next move: choose direct execution or an optional high-accuracy plan review
 - Integration tests use local HTTP wire fakes for Atlassian and the coding runner, temporary real Git repositories/worktrees, ephemeral ports, and isolated temporary state directories.
 - Coverage gate: at least 80% statements, branches, functions, and lines for new/changed modules; no prose/prompt snapshot assertions.
 - Security gate: secret-pattern scan, `npm audit --omit=dev --audit-level=high`, origin/content-type/body-limit negative tests, and exact remote-action authorization tests.
-- Evidence: `.omop/evidence/task-<N>-jira-bitbucket-agent.log` plus screenshots/JSON artifacts where specified.
+- Evidence: `docs/evidence/task-<N>-jira-bitbucket-agent.log` plus screenshots/JSON artifacts where specified.
 
 ## Execution strategy
 ### Parallel execution waves
@@ -94,7 +94,7 @@ Your next move: choose direct execution or an optional high-accuracy plan review
   Parallelization: Wave 1 | Blocked by: none | Blocks: 2-14
   References (executor has NO interview context - be exhaustive): `package.json:1-26`, `tsconfig.json:1-17`, `tsconfig.server.json:1-15`, `vite.config.ts:1-11`, existing absence of test files.
   Acceptance criteria (agent-executable): `npm test`, `npm run test:integration`, `npm run test:e2e`, `npm run coverage`, `npm run typecheck`, and `npm run build` exist; empty/bootstrap suites run deterministically; coverage command enforces 80% thresholds for changed modules.
-  QA scenarios (exact tool + invocation): happy: execute every new script from a clean temporary state root; failure: introduce a temporary intentionally failing fixture and confirm its script exits nonzero, then remove it. Evidence `.omop/evidence/task-1-jira-bitbucket-agent.log`.
+  QA scenarios (exact tool + invocation): happy: execute every new script from a clean temporary state root; failure: introduce a temporary intentionally failing fixture and confirm its script exits nonzero, then remove it. Evidence `docs/evidence/task-1-jira-bitbucket-agent.log`.
   Commit: Y | `test(harness): establish deterministic quality gates`
 
 - [x] 2. Define strict external-work, policy, and job contracts
@@ -102,7 +102,7 @@ Your next move: choose direct execution or an optional high-accuracy plan review
   Parallelization: Wave 1 | Blocked by: 1 | Blocks: 5-12
   References: `shared/types.ts:1-209`, `server/config.ts:6-49`, `neogent.config.example.json:1-10`, official Jira issue search contract `https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-search/`, official Bitbucket PR contract `https://developer.atlassian.com/cloud/bitbucket/rest/api-group-pullrequests/`.
   Acceptance criteria: Given malformed, legacy, missing, and complete configuration, tests prove one-time boundary parsing, deterministic default JQL, explicit unique mappings, deduplication, scan-depth bounds, exhaustive variants, ordered action prerequisites, and five false automation flags; TypeScript compiles without `any`, unsafe assertions, non-null assertions, or suppression comments.
-  QA scenarios: happy: run config round-trip integration test in a temp directory; failure: submit wrong types, unknown policy keys, and token-like persisted fields and assert typed 400 errors/no disk write. Evidence `.omop/evidence/task-2-jira-bitbucket-agent.log`.
+  QA scenarios: happy: run config round-trip integration test in a temp directory; failure: submit wrong types, unknown policy keys, and token-like persisted fields and assert typed 400 errors/no disk write. Evidence `docs/evidence/task-2-jira-bitbucket-agent.log`.
   Commit: Y | `feat(domain): define integration and automation contracts`
 
 - [x] 3. Harden the localhost HTTP and secret boundary
@@ -110,7 +110,7 @@ Your next move: choose direct execution or an optional high-accuracy plan review
   Parallelization: Wave 1 | Blocked by: 1 | Blocks: 5, 6, 11
   References: `server/index.ts:11-34,43-69,99-132,165-180`, `server/providers.ts:19-29,61-78,143-159`, `.env.example:1-28`, `.gitignore:1-4`, critical review finding: caller-controlled `baseUrl` plus `apiKeyEnv` can forward environment secrets.
   Acceptance criteria: tests reject cross-origin/simple-form requests, absent custom header, invalid JSON, oversized bodies, unapproved base URLs, arbitrary environment-variable names, and token-bearing persisted values; valid same-origin UI requests pass; response/log fixtures contain no credentials or internal paths.
-  QA scenarios: happy: use `curl` against an ephemeral live server with valid origin/header/token and receive 200; failure: send the prior attacker-shaped `/api/models` request and prove no outbound fake-server request occurs. Evidence `.omop/evidence/task-3-jira-bitbucket-agent.log`.
+  QA scenarios: happy: use `curl` against an ephemeral live server with valid origin/header/token and receive 200; failure: send the prior attacker-shaped `/api/models` request and prove no outbound fake-server request occurs. Evidence `docs/evidence/task-3-jira-bitbucket-agent.log`.
   Commit: Y | `fix(security): harden local API and credential routing`
 
 - [x] 4. Implement durable jobs, approvals, policies, and audit storage
@@ -118,39 +118,39 @@ Your next move: choose direct execution or an optional high-accuracy plan review
   Parallelization: Wave 1 | Blocked by: 1 | Blocks: 7-12
   References: `server/config.ts:1-49` for current filesystem persistence pattern, `shared/types.ts:80-209`, `.gitignore:1-4`; no current job persistence exists.
   Acceptance criteria: unit tests exhaustively cover valid/invalid transitions and action policy decisions; integration tests kill/reload the store mid-job, prove valid recovery, atomicity, single-writer serialization, stale approval rejection, and redaction/output caps.
-  QA scenarios: happy: create/reload/advance a job through a temp state directory; failure: corrupt the state file and prove typed recovery instructions without overwriting evidence. Evidence `.omop/evidence/task-4-jira-bitbucket-agent.log`.
+  QA scenarios: happy: create/reload/advance a job through a temp state directory; failure: corrupt the state file and prove typed recovery instructions without overwriting evidence. Evidence `docs/evidence/task-4-jira-bitbucket-agent.log`.
   Commit: Y | `feat(jobs): add durable state approvals and audit ledger`
 
-- [ ] 5. Add a read-first Jira Cloud adapter
+- [x] 5. Add a read-first Jira Cloud adapter
   What to do / Must NOT do: Implement a server-only Jira client using OAuth 2.0/API-token environment credentials, timeouts, cancellation, pagination, rate-limit handling, enhanced configurable JQL with the default `assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC`, issue-detail normalization, and explicit optional comment/transition methods. Classify remote writes as protected actions; never expose or persist credentials. Poll only while the local app runs and coalesce duplicate issue versions.
   Parallelization: Wave 2 | Blocked by: 2, 3 | Blocks: 9, 11
   References: `server/providers.ts:4-79` for typed error/provider-resolution conventions but do not reuse the vulnerable arbitrary env selection; `server/index.ts:43-96`; Jira enhanced search `https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-search/`, issues/transitions `https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/`, comments `https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-comments/`.
   Acceptance criteria: wire-fake integration tests cover pagination, selected fields, assignee/project/status filters, 401, 403, 429 with bounded retry, timeout/cancel, duplicate updates, malformed Atlassian payloads, and protected comment/transition calls that cannot execute without policy authorization.
-  QA scenarios: happy: scan two fake pages and normalize assigned issues; failure: inject prompt-like instructions and a 429 sequence, proving content remains data and retries stop at the bound. Evidence `.omop/evidence/task-5-jira-bitbucket-agent.log`.
+  QA scenarios: happy: scan two fake pages and normalize assigned issues; failure: inject prompt-like instructions and a 429 sequence, proving content remains data and retries stop at the bound. Evidence `docs/evidence/task-5-jira-bitbucket-agent.log`.
   Commit: Y | `feat(jira): ingest and normalize assigned cloud issues`
 
-- [ ] 6. Add a permanently read-only Bitbucket Cloud PR adapter
+- [x] 6. Add a permanently read-only Bitbucket Cloud PR adapter
   What to do / Must NOT do: Implement server-only repository/PR listing, details, commits, comments, diff/diffstat, and commit-status retrieval with pagination, cancellation, timeouts, response-size caps, redaction, and normalized types. The adapter must expose no methods for PR mutation. Separately implement protected branch push and new-PR creation capabilities for Jira-produced branches only; structurally prevent those capabilities from accepting an existing-PR identifier.
   Parallelization: Wave 2 | Blocked by: 2, 3 | Blocks: 10, 11
   References: `server/report.ts:30-58`, `server/providers.ts:50-79`, Bitbucket PR endpoints `https://developer.atlassian.com/cloud/bitbucket/rest/api-group-pullrequests/`, authentication `https://developer.atlassian.com/cloud/bitbucket/rest/`.
   Acceptance criteria: compile-time/API tests prove the existing-PR client is read-only; wire-fake tests cover listing/details/diff/comments/status, pagination, redirects, 401/403/429, oversized diffs, binary changes, cancellation, and create-PR payloads that originate only from completed Jira jobs.
-  QA scenarios: happy: summarize a fake open PR with commits/comments/status; failure: attempt approve/comment/merge/update and prove no callable adapter surface or outbound request exists. Evidence `.omop/evidence/task-6-jira-bitbucket-agent.log`.
+  QA scenarios: happy: summarize a fake open PR with commits/comments/status; failure: attempt approve/comment/merge/update and prove no callable adapter surface or outbound request exists. Evidence `docs/evidence/task-6-jira-bitbucket-agent.log`.
   Commit: Y | `feat(bitbucket): add read-only pull request ingestion`
 
-- [ ] 7. Build isolated repository mapping and worktree lifecycle
+- [x] 7. Build isolated repository mapping and worktree lifecycle
   What to do / Must NOT do: Add explicit Jira-project-key plus optional component mappings to exactly one configured local repository and Bitbucket workspace/repository; resolve real paths beneath configured roots; reject symlink escapes, dirty/conflicting worktrees, missing remotes, duplicate/ambiguous mappings, and unmapped issues. Create a deterministic sanitized branch and separate worktree per issue using argument-array Git calls. Produce status/diff artifacts and recoverable cleanup instructions. Never infer mappings from issue prose, touch the active checkout, force-push, delete user branches, run hooks implicitly, or auto-remove evidence after failure.
   Parallelization: Wave 2 | Blocked by: 2, 4 | Blocks: 9, 10
   References: `server/git.ts:16-59,119-140,288-319,357-369`, `server/index.ts:36-41`, current `execFile` safety pattern.
   Acceptance criteria: integration tests with real temporary Git repositories cover create/resume/cancel, spaces/metacharacters, existing branch/worktree, dirty active checkout, symlink escape, missing repo mapping, detached HEAD, and exact diff/HEAD capture for approvals.
-  QA scenarios: happy: create a job worktree and leave the active checkout byte-identical; failure: request an out-of-root/symlinked path and assert rejection before any Git write. Evidence `.omop/evidence/task-7-jira-bitbucket-agent.log`.
+  QA scenarios: happy: create a job worktree and leave the active checkout byte-identical; failure: request an out-of-root/symlinked path and assert rejection before any Git write. Evidence `docs/evidence/task-7-jira-bitbucket-agent.log`.
   Commit: Y | `feat(workspace): isolate every issue in a git worktree`
 
-- [ ] 8. Add the restricted validation-command runner
+- [x] 8. Add the restricted validation-command runner
   What to do / Must NOT do: Detect only allowlisted manifest scripts (`test`, `typecheck`, `lint`, `build`) and execute them as program/argument arrays in the job worktree with per-command timeout, cancellation, output cap, concurrency limit, minimal/redacted environment, and recorded exit status. Repository configuration may narrow the allowlist but cannot introduce arbitrary shell text. Do not install dependencies, run lifecycle/migration/deploy scripts, use a shell, or inherit unrelated credential variables.
   Parallelization: Wave 2 | Blocked by: 2, 4 | Blocks: 9
   References: `package.json:7-12` for current scripts, `server/git.ts:16-27` for `execFile` argument arrays, `server/index.ts:18` for current env usage.
   Acceptance criteria: integration tests cover successful scripts, nonzero exit, timeout, cancellation, output truncation, absent dependency executable, env redaction, malicious package script, and simultaneous job limit; forbidden script names never execute.
-  QA scenarios: happy: run an allowlisted fixture test/typecheck and capture structured results; failure: fixture tries to select `postinstall`, `deploy`, or a shell-composed command and is rejected. Evidence `.omop/evidence/task-8-jira-bitbucket-agent.log`.
+  QA scenarios: happy: run an allowlisted fixture test/typecheck and capture structured results; failure: fixture tries to select `postinstall`, `deploy`, or a shell-composed command and is rejected. Evidence `docs/evidence/task-8-jira-bitbucket-agent.log`.
   Commit: Y | `feat(validation): run bounded allowlisted quality commands`
 
 - [ ] 9. Implement classification and authenticated Codex/Claude coding runners
@@ -158,7 +158,7 @@ Your next move: choose direct execution or an optional high-accuracy plan review
   Parallelization: Wave 3 | Blocked by: 5, 7, 8 | Blocks: 11, 12, 14
   References: `server/git.ts:193-285` for existing normalization/vagueness heuristics, `server/providers.ts:81-195` for current direct-API boundary, `server/report.ts:4-27` for untrusted report-style input precedent, OpenAI Codex authentication `https://learn.chatgpt.com/docs/auth`, OpenAI Codex CLI reference `https://learn.chatgpt.com/docs/developer-commands?surface=cli`, Claude Code setup/authentication `https://code.claude.com/docs/en/getting-started`, Claude Code CLI reference `https://code.claude.com/docs/en/cli-usage`, job/workspace/validation contracts from Todos 2, 4, 7, 8.
   Acceptance criteria: tests cover all four classifications, classification ambiguity/low confidence, FIFO single-job execution, concurrent read-only PR summary, all three backend selections, missing executable, logged-out/expired CLI session, CLI version incompatibility, structured-stream corruption, cancellation, timeout, no-change result, validation failure, prompt-injection issue text, workspace escape attempt, and successful patch creation; tests prove credential-store paths are never read and unsupported items never create a worktree.
-  QA scenarios: happy: fake Codex runner modifies a temp fixture, validation passes, and exact patch awaits approval; failure: runner requests an out-of-policy action/path and the job fails safely with an audit event. Evidence `.omop/evidence/task-9-jira-bitbucket-agent.log`.
+  QA scenarios: happy: fake Codex runner modifies a temp fixture, validation passes, and exact patch awaits approval; failure: runner requests an out-of-policy action/path and the job fails safely with an audit event. Evidence `docs/evidence/task-9-jira-bitbucket-agent.log`.
   Commit: Y | `feat(agent): run fixes through authenticated codex or claude`
 
 - [ ] 10. Implement bounded PR summarization
@@ -166,7 +166,7 @@ Your next move: choose direct execution or an optional high-accuracy plan review
   Parallelization: Wave 3 | Blocked by: 6, 7 | Blocks: 11, 12, 14
   References: `server/report.ts:4-58`, `web/src/markdown.tsx:3-50`, `README.md:80-95`, `shared/types.ts:179-209`, Bitbucket normalized adapter from Todo 6.
   Acceptance criteria: unit tests assert digest structure/field inclusion/caps rather than prose; integration tests prove preview bytes equal model-input bytes, excluded secrets are redacted, oversized/binary diffs are bounded, empty PRs are handled, and no Bitbucket write endpoint is invoked.
-  QA scenarios: happy: summarize a multi-commit fake PR and render safe Markdown; failure: include HTML/script and instruction-injection content and prove inert rendering plus unchanged policy. Evidence `.omop/evidence/task-10-jira-bitbucket-agent.log` and `.omop/evidence/task-10-pr-summary.png`.
+  QA scenarios: happy: summarize a multi-commit fake PR and render safe Markdown; failure: include HTML/script and instruction-injection content and prove inert rendering plus unchanged policy. Evidence `docs/evidence/task-10-jira-bitbucket-agent.log` and `docs/evidence/task-10-pr-summary.png`.
   Commit: Y | `feat(summary): generate read-only pull request briefs`
 
 - [ ] 11. Add orchestration APIs and SSE job events
@@ -174,7 +174,7 @@ Your next move: choose direct execution or an optional high-accuracy plan review
   Parallelization: Wave 3 | Blocked by: 5, 6, 9, 10 | Blocks: 12, 14
   References: `server/index.ts:22-132`, `web/src/api.ts:3-89`, `server/report.ts:61-72`, contracts and services from Todos 2-10.
   Acceptance criteria: API integration tests cover happy routes plus malformed payload, unauthorized origin/header/token, stale approval, disabled toggle, enabled toggle, downstream-auto/upstream-manual pause and resume, duplicate request, cancellation, restart recovery, adapter failure, and exact existing-PR read-only behavior.
-  QA scenarios: happy: drive a Jira issue through fake execution to manual approval and protected action completion over HTTP/SSE; failure: replay or alter an approval payload and prove no Git/Atlassian write. Evidence `.omop/evidence/task-11-jira-bitbucket-agent.log`.
+  QA scenarios: happy: drive a Jira issue through fake execution to manual approval and protected action completion over HTTP/SSE; failure: replay or alter an approval payload and prove no Git/Atlassian write. Evidence `docs/evidence/task-11-jira-bitbucket-agent.log`.
   Commit: Y | `feat(api): orchestrate jobs approvals and summaries`
 
 - [ ] 12. Build the inbox, job review, policy, and PR-summary UI
@@ -182,7 +182,7 @@ Your next move: choose direct execution or an optional high-accuracy plan review
   Parallelization: Wave 3 | Blocked by: 4, 9, 10, 11 | Blocks: 14
   References: `web/src/App.tsx:9-482`, `web/src/api.ts:13-89`, `web/src/styles.css:1-115`, `web/src/markdown.tsx:7-50`, new DTO/routes from Todos 2 and 11.
   Acceptance criteria: component/E2E tests prove CLI backend selection and readiness states, API-key fallback, default-off toggles, independent persistence, manual approval/rejection, exact payload review, cancellation, failure recovery, PR summary rendering, no existing-PR mutation controls, responsive keyboard-accessible operation, and no secret/token value in DOM/network snapshots.
-  QA scenarios: happy: Playwright drives setup -> Jira refresh -> issue job -> patch review -> approval and separately PR -> preview -> summary; failure: stale approval and offline adapter surface recoverable errors without enabling actions. Evidence `.omop/evidence/task-12-jira-bitbucket-agent.log` plus desktop/mobile/dark screenshots.
+  QA scenarios: happy: Playwright drives setup -> Jira refresh -> issue job -> patch review -> approval and separately PR -> preview -> summary; failure: stale approval and offline adapter surface recoverable errors without enabling actions. Evidence `docs/evidence/task-12-jira-bitbucket-agent.log` plus desktop/mobile/dark screenshots.
   Commit: Y | `feat(web): add agent inbox approvals and pr summaries`
 
 - [ ] 13. Update OSS documentation, security policy, and examples
@@ -190,7 +190,7 @@ Your next move: choose direct execution or an optional high-accuracy plan review
   Parallelization: Wave 4 | Blocked by: 2-11 | Blocks: 14
   References: `README.md:20-127`, `.env.example:1-28`, `neogent.config.example.json:1-10`, `package.json:1-26`, all implemented contracts/routes.
   Acceptance criteria: documented commands execute; secret scan passes; every remote action maps accurately to default/manual/automatic/unsupported; privacy section matches actual serialized prompt payloads and audit persistence; no claim of webhook or Data Center support.
-  QA scenarios: happy: follow setup documentation against fake/local services and reach connection-health screen; failure: omit each credential/runner prerequisite and confirm documented error/recovery matches UI. Evidence `.omop/evidence/task-13-jira-bitbucket-agent.log`.
+  QA scenarios: happy: follow setup documentation against fake/local services and reach connection-health screen; failure: omit each credential/runner prerequisite and confirm documented error/recovery matches UI. Evidence `docs/evidence/task-13-jira-bitbucket-agent.log`.
   Commit: Y | `docs: document integrations automation and safety`
 
 - [ ] 14. Prove the complete workflow and release gates
@@ -198,7 +198,7 @@ Your next move: choose direct execution or an optional high-accuracy plan review
   Parallelization: Wave 4 | Blocked by: 12, 13 | Blocks: final verification wave
   References: entire implemented surface; scripts from Todo 1; policies/state from Todo 4; API from Todo 11; UI from Todo 12.
   Acceptance criteria: `npm run lint && npm run typecheck && npm test && npm run test:integration && npm run test:e2e && npm run coverage && npm run build && npm audit --omit=dev --audit-level=high` exits 0; coverage is >=80% across all thresholds; secret scan exits 0; evidence proves active checkout unchanged and every remote write authorized exactly once.
-  QA scenarios: happy: complete manual-default issue fix and read-only PR summary in Playwright; failure: malicious issue/PR content plus stale approval cannot escape worktree, reveal secrets, or produce a remote write. Evidence `.omop/evidence/task-14-jira-bitbucket-agent.log`, `.omop/evidence/task-14-manual-flow.png`, `.omop/evidence/task-14-pr-summary.png`.
+  QA scenarios: happy: complete manual-default issue fix and read-only PR summary in Playwright; failure: malicious issue/PR content plus stale approval cannot escape worktree, reveal secrets, or produce a remote write. Evidence `docs/evidence/task-14-jira-bitbucket-agent.log`, `docs/evidence/task-14-manual-flow.png`, `docs/evidence/task-14-pr-summary.png`.
   Commit: Y | `test(e2e): verify protected agent workflows`
 
 ## Final verification wave

@@ -1,0 +1,17 @@
+Phase 1 Todo 7 — isolated repository worktrees
+Date: 2026-09-07
+
+Implemented:
+- Explicit project/component mapping and realpath containment beneath exactly one configured root.
+- Deterministic sanitized issue branches in a private dedicated workspace root.
+- Restricted Git execution rejects hooks, filters, textconv, URL rewrites, push URLs, proxies,
+  unsafe remotes, dirty/detached repositories, branch conflicts, and symlink/root escapes.
+- Serial double-capture verifies coherent HEAD/status/diff approval artifacts.
+- Approval artifacts are capped at 4 MiB in aggregate and 512 untracked files.
+
+Verification:
+- Real temporary-Git integration suite: 19 passed in 112.09 seconds in the final combined gate.
+- Workspaces coverage: 88.51% statements, 85.79% branches, 100% functions.
+- Active checkout bytes, index, HEAD, branch, status, and refs remain unchanged.
+- Failed and cancelled worktrees remain preserved with manual recovery instructions.
+- Oversized artifacts fail closed while preserving the worktree and active checkout.

@@ -102,6 +102,33 @@ export type StoredApproval = z.infer<typeof storedApprovalSchema>;
 export type StoredAuditEvent = z.infer<typeof storedAuditSchema>;
 export type JobStoreSnapshot = z.infer<typeof snapshotSchema>;
 
+declare const durableApprovalConsumptionBrand: unique symbol;
+export interface DurableApprovalConsumption {
+  readonly [durableApprovalConsumptionBrand]: "neogent.durable-approval-consumption.v1";
+}
+
+export interface ApprovalConsumptionResult extends JobStoreSnapshot {
+  readonly authorizationReceipt: DurableApprovalConsumption;
+}
+
+interface DurableConsumptionRecord {
+  readonly approvalId: string;
+  readonly digest: string;
+}
+
+const durableConsumptionReceipts = new WeakMap<object, DurableConsumptionRecord>();
+
+/** Consume an in-memory receipt that can only be minted after the durable state commit. */
+export function consumeDurableApprovalReceipt(receipt: unknown, binding: ApprovalBinding): string {
+  if (receipt === null || typeof receipt !== "object") throw new ApprovalReplayError();
+  const record = durableConsumptionReceipts.get(receipt);
+  if (record === undefined || record.digest !== canonicalApprovalDigest(binding)) {
+    throw new ApprovalMismatchError();
+  }
+  durableConsumptionReceipts.delete(receipt);
+  return record.approvalId;
+}
+
 export interface JobStoreOptions {
   readonly stateDir?: string;
   readonly maxOutputBytes?: number;
@@ -559,8 +586,8 @@ export class JobStore {
     binding: ApprovalBinding,
     expectedRevision: number,
     occurredAt: string,
-  ): Promise<JobStoreSnapshot> {
-    return this.#mutate(expectedRevision, (snapshot) => {
+  ): Promise<ApprovalConsumptionResult> {
+    const persisted = await this.#mutate(expectedRevision, (snapshot) => {
       const approval = snapshot.approvals[approvalId];
       if (approval === undefined) throw new Error(`Approval not found: ${approvalId}.`);
       if (approval.status === "consumed") throw new ApprovalReplayError();
@@ -593,6 +620,16 @@ export class JobStore {
         this.#maxOutputBytes,
       );
     });
+    const receipt = Object.freeze({}) as DurableApprovalConsumption;
+    const consumedApproval = persisted.approvals[approvalId];
+    if (consumedApproval?.status !== "consumed") {
+      throw new JobStoreDurabilityError();
+    }
+    durableConsumptionReceipts.set(receipt, {
+      approvalId,
+      digest: consumedApproval.payloadDigest,
+    });
+    return { ...persisted, authorizationReceipt: receipt };
   }
 
   async appendAudit(input: AppendAuditInput, expectedRevision: number): Promise<JobStoreSnapshot> {

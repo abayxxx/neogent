@@ -4,6 +4,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
+import {
+  authorizeProtectedAction,
+  isProtectedActionAuthorized,
+} from "../../server/integrations/authorization.ts";
 import { canonicalApprovalDigest } from "../../server/jobs/approval.ts";
 import {
   ApprovalReplayError,
@@ -385,6 +389,11 @@ describe("durable job store", () => {
     expect(consumed.filter((result) => result.status === "rejected")).toHaveLength(1);
     const fulfilled = consumed.find((result) => result.status === "fulfilled");
     if (fulfilled?.status !== "fulfilled") throw new Error("Expected one consumed approval.");
+    const authorization = authorizeProtectedAction(fulfilled.value.authorizationReceipt, binding);
+    expect(isProtectedActionAuthorized(authorization, binding)).toBe(true);
+    expect(() => authorizeProtectedAction(fulfilled.value.authorizationReceipt, binding)).toThrow(
+      "invalid or stale",
+    );
     snapshot = fulfilled.value;
     expect(snapshot.revision).toBe(beforeBypass.revision + 1);
     expect(snapshot.jobs["job-1"]?.state).toBe("executing_action");
@@ -420,6 +429,73 @@ describe("durable job store", () => {
         "2026-01-01T00:00:09.000Z",
       ),
     ).rejects.toBeInstanceOf(ApprovalReplayError);
+  });
+
+  it("binds authorization receipts to persisted approval data across an async write", async () => {
+    let mutateDuringConsume = false;
+    const binding = {
+      jobId: "job-toctou",
+      requestId: "request-toctou",
+      action: "comment_jira" as const,
+      target: "APP-1",
+      payload: { body: "approved" },
+      worktreeHead: "abc123",
+    };
+    const approvedBinding = structuredClone(binding);
+    const store = await open(await stateDir(), {
+      faultInjector(stage) {
+        if (stage === "beforeRename" && mutateDuringConsume) {
+          binding.target = "APP-2";
+          binding.payload.body = "altered";
+          binding.worktreeHead = "changed";
+          mutateDuringConsume = false;
+        }
+      },
+    });
+    let snapshot = await store.createJob(
+      { id: binding.jobId, requestId: binding.requestId, issueKey: binding.target },
+      0,
+    );
+    for (const [state, occurredAt] of [
+      ["classifying", "2026-01-01T00:00:01.000Z"],
+      ["ready", "2026-01-01T00:00:02.000Z"],
+      ["running", "2026-01-01T00:00:03.000Z"],
+      ["awaiting_approval", "2026-01-01T00:00:04.000Z"],
+    ] as const) {
+      snapshot = await store.transitionJob(binding.jobId, state, snapshot.revision, occurredAt);
+    }
+    snapshot = await store.requestApproval(
+      { id: "approval-toctou", binding },
+      snapshot.revision,
+      "2026-01-01T00:00:05.000Z",
+    );
+    snapshot = await store.decideApproval(
+      "approval-toctou",
+      true,
+      snapshot.revision,
+      "2026-01-01T00:00:06.000Z",
+    );
+
+    mutateDuringConsume = true;
+    const consumed = await store.consumeApproval(
+      "approval-toctou",
+      binding,
+      snapshot.revision,
+      "2026-01-01T00:00:07.000Z",
+    );
+
+    expect(() => authorizeProtectedAction(consumed.authorizationReceipt, binding)).toThrow(
+      "invalid or stale",
+    );
+    expect(
+      isProtectedActionAuthorized(
+        authorizeProtectedAction(consumed.authorizationReceipt, approvedBinding),
+        approvedBinding,
+      ),
+    ).toBe(true);
+    expect(consumed.approvals["approval-toctou"]?.payloadDigest).toBe(
+      canonicalApprovalDigest(approvedBinding),
+    );
   });
 
   it("stales live approvals when their job is cancelled and never executes them", async () => {

@@ -1,0 +1,17 @@
+Phase 1 Todo 5 — Jira Cloud adapter
+Date: 2026-09-07
+
+Implemented:
+- Strict Jira tenant and OAuth cloud-scoped URL modes.
+- Fixed environment credential names with bounded/cancellable OAuth resolution.
+- Enhanced JQL POST search, bounded pagination/retries, ADF normalization, and duplicate coalescing.
+- Separate comment/transition write capabilities guarded by exact, single-use authorization.
+- Authorization capabilities can only be minted from a one-use receipt returned after the durable
+  approval record has been atomically committed as consumed.
+
+Verification:
+- Jira unit and integration tests: 30 passed.
+- Jira coverage: 97.65% statements, 86.45% branches, 100% functions.
+- Malformed payload, 401/403/429, cancellation, prompt-like content, cross-origin destination,
+  authorization replay, and altered-binding cases fail closed.
+- Timing-controlled mutation during durable approval persistence cannot change the authorized binding.

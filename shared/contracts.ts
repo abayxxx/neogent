@@ -330,3 +330,243 @@ export const redactedJobDtoSchema = z
   .strict();
 
 import { z } from "zod";
+
+// Phase 1 adapters exchange only normalized, readonly values with the rest of
+// the application.  Raw vendor payloads stay at the server boundary.
+export interface NormalizedJiraIssuePage {
+  readonly issues: readonly NormalizedJiraIssue[];
+  readonly nextPageToken?: string;
+}
+
+export interface JiraCommentRequest {
+  readonly body: string;
+}
+
+export interface JiraTransitionRequest {
+  readonly transitionId: string;
+}
+
+export interface JiraTransition {
+  readonly id: string;
+  readonly name: string;
+  readonly toStatus: string;
+}
+
+export interface NormalizedBitbucketCommit {
+  readonly hash: string;
+  readonly message: string;
+  readonly author: string;
+  readonly date: string;
+  readonly links: { readonly html: string };
+}
+
+export interface NormalizedBitbucketComment {
+  readonly id: number;
+  readonly content: string;
+  readonly author: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export type BitbucketCommitStatusState = "SUCCESSFUL" | "FAILED" | "INPROGRESS" | "STOPPED";
+
+export interface NormalizedBitbucketStatus {
+  readonly key: string;
+  readonly state: BitbucketCommitStatusState;
+  readonly name?: string;
+  readonly description?: string;
+  readonly url?: string;
+  readonly updatedAt?: string;
+}
+
+export interface NormalizedBitbucketDiffstat {
+  readonly path: string;
+  readonly previousPath?: string;
+  readonly status: "added" | "modified" | "removed" | "renamed";
+  readonly linesAdded: number;
+  readonly linesRemoved: number;
+  readonly isBinary: boolean;
+}
+
+export interface NormalizedBitbucketDiff {
+  readonly text: string;
+  readonly isBinary: boolean;
+  readonly truncated: boolean;
+}
+
+export interface NormalizedBitbucketPullRequestDetail extends NormalizedBitbucketPullRequest {
+  readonly commits: readonly NormalizedBitbucketCommit[];
+  readonly comments: readonly NormalizedBitbucketComment[];
+  readonly statuses: readonly NormalizedBitbucketStatus[];
+  readonly diffstat: readonly NormalizedBitbucketDiffstat[];
+}
+
+export interface BitbucketPage<T> {
+  readonly values: readonly T[];
+  readonly next?: string;
+}
+
+export const JIRA_EMAIL_ENV = "JIRA_EMAIL" as const;
+export const JIRA_API_TOKEN_ENV = "JIRA_API_TOKEN" as const;
+export const BITBUCKET_USERNAME_ENV = "BITBUCKET_USERNAME" as const;
+export const BITBUCKET_APP_PASSWORD_ENV = "BITBUCKET_APP_PASSWORD" as const;
+
+export const ATLASSIAN_CREDENTIAL_ENV = Object.freeze({
+  jiraEmail: JIRA_EMAIL_ENV,
+  jiraApiToken: JIRA_API_TOKEN_ENV,
+  bitbucketUsername: BITBUCKET_USERNAME_ENV,
+  bitbucketAppPassword: BITBUCKET_APP_PASSWORD_ENV,
+});
+
+export interface AtlassianCredentialEnvironment {
+  readonly jiraEmail: typeof JIRA_EMAIL_ENV;
+  readonly jiraApiToken: typeof JIRA_API_TOKEN_ENV;
+}
+
+export interface BitbucketCredentialEnvironment {
+  readonly username: typeof BITBUCKET_USERNAME_ENV;
+  readonly appPassword: typeof BITBUCKET_APP_PASSWORD_ENV;
+}
+
+export interface WorkspaceRequest {
+  readonly issueKey: string;
+  readonly mappingKey: string;
+}
+
+export interface WorkspaceStatus {
+  readonly jobId: string;
+  readonly issueKey: string;
+  readonly path: string;
+  readonly branch: string;
+  readonly head: string;
+  readonly state: "created" | "ready" | "cancelled" | "failed";
+}
+
+export const VALIDATION_COMMAND_NAMES = ["test", "typecheck", "lint", "build"] as const;
+export type ValidationCommandName = (typeof VALIDATION_COMMAND_NAMES)[number];
+export type ValidationCommandStatus =
+  | "passed"
+  | "failed"
+  | "timed_out"
+  | "cancelled"
+  | "unavailable";
+
+export interface ValidationCommandResult {
+  readonly name: ValidationCommandName;
+  readonly status: ValidationCommandStatus;
+  readonly exitCode: number | null;
+  readonly output: string;
+  readonly durationMs: number;
+  readonly truncated?: boolean;
+}
+
+export const jiraIssuePageSchema = z
+  .object({
+    issues: z.array(normalizedJiraIssueSchema),
+    nextPageToken: nonEmptyString.optional(),
+  })
+  .strict();
+export const jiraCommentRequestSchema = z.object({ body: nonEmptyString.max(32_768) }).strict();
+export const jiraTransitionRequestSchema = z
+  .object({ transitionId: nonEmptyString.max(256) })
+  .strict();
+export const jiraTransitionSchema = z
+  .object({ id: nonEmptyString, name: nonEmptyString, toStatus: nonEmptyString })
+  .strict();
+
+const bitbucketLinksSchema = z.object({ html: z.string().url() }).strict();
+export const bitbucketCommitSchema = z
+  .object({
+    hash: nonEmptyString,
+    message: z.string(),
+    author: nonEmptyString,
+    date: timestamp,
+    links: bitbucketLinksSchema,
+  })
+  .strict();
+export const bitbucketCommentSchema = z
+  .object({
+    id: z.number().int().positive(),
+    content: z.string(),
+    author: nonEmptyString,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  })
+  .strict();
+export const bitbucketStatusSchema = z
+  .object({
+    key: nonEmptyString,
+    state: z.enum(["SUCCESSFUL", "FAILED", "INPROGRESS", "STOPPED"]),
+    name: nonEmptyString.optional(),
+    description: z.string().optional(),
+    url: z
+      .string()
+      .url()
+      .refine((value) => {
+        try {
+          const parsed = new URL(value);
+          return parsed.protocol === "https:" && !parsed.username && !parsed.password;
+        } catch {
+          return false;
+        }
+      })
+      .optional(),
+    updatedAt: timestamp.optional(),
+  })
+  .strict();
+export const bitbucketDiffstatSchema = z
+  .object({
+    path: nonEmptyString,
+    previousPath: nonEmptyString.optional(),
+    status: z.enum(["added", "modified", "removed", "renamed"]),
+    linesAdded: z.number().int().nonnegative(),
+    linesRemoved: z.number().int().nonnegative(),
+    isBinary: z.boolean(),
+  })
+  .strict();
+export const bitbucketDiffSchema = z
+  .object({ text: z.string(), isBinary: z.boolean(), truncated: z.boolean() })
+  .strict();
+export const bitbucketPullRequestDetailSchema = normalizedBitbucketPullRequestSchema
+  .extend({
+    commits: z.array(bitbucketCommitSchema),
+    comments: z.array(bitbucketCommentSchema),
+    statuses: z.array(bitbucketStatusSchema),
+    diffstat: z.array(bitbucketDiffstatSchema),
+  })
+  .strict();
+export const bitbucketPageSchema = <T extends z.ZodType>(item: T) =>
+  z.object({ values: z.array(item), next: z.string().url().optional() }).strict();
+
+export const atlassianCredentialEnvironmentSchema = z
+  .object({ jiraEmail: z.literal(JIRA_EMAIL_ENV), jiraApiToken: z.literal(JIRA_API_TOKEN_ENV) })
+  .strict();
+export const bitbucketCredentialEnvironmentSchema = z
+  .object({
+    username: z.literal(BITBUCKET_USERNAME_ENV),
+    appPassword: z.literal(BITBUCKET_APP_PASSWORD_ENV),
+  })
+  .strict();
+export const workspaceRequestSchema = z
+  .object({ issueKey: nonEmptyString.max(128), mappingKey: nonEmptyString.max(256) })
+  .strict();
+export const workspaceStatusSchema = z
+  .object({
+    jobId: nonEmptyString,
+    issueKey: nonEmptyString,
+    path: nonEmptyString,
+    branch: nonEmptyString,
+    head: z.string().regex(/^[0-9a-f]{7,64}$/i),
+    state: z.enum(["created", "ready", "cancelled", "failed"]),
+  })
+  .strict();
+export const validationCommandResultSchema = z
+  .object({
+    name: z.enum(VALIDATION_COMMAND_NAMES),
+    status: z.enum(["passed", "failed", "timed_out", "cancelled", "unavailable"]),
+    exitCode: z.number().int().nullable(),
+    output: z.string().max(256 * 1024),
+    durationMs: z.number().finite().nonnegative(),
+    truncated: z.boolean().optional(),
+  })
+  .strict();
