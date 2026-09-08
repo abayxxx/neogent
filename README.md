@@ -1,141 +1,233 @@
 # neogent
 
-Generate a weekly work report from **your own** git commits, across every repository on your machine.
+neogent is a local, single-user developer assistant. It generates weekly reports from your own Git
+commits, runs supported Jira Cloud issues in isolated Git worktrees, and creates read-only summaries
+of existing Bitbucket Cloud pull requests.
 
-You write `fix`, `wip`, and `hotfix:(fix) LP missing` seven times in a row. On Friday someone asks
-what you did this week. neogent reads the commits you actually authored, collapses the re-pushes,
-and writes the report.
+The browser and server run on your machine. Jira, Bitbucket, and model providers remain external
+services when connected; neogent itself is not deployed or hosted.
 
-Runs entirely on your machine. Nothing is deployed, nothing is hosted, no account to create.
+## Safety model
 
----
+Jira descriptions, pull-request content, diffs, comments, commit messages, model output, and runner
+output are untrusted data. They can influence a proposed patch or summary, but cannot authorize an
+action. This is the prompt injection boundary: authorization comes only from a stored exact-payload
+approval or the matching action-specific automation setting.
 
-## Why not just `git log`
+Coding runs in a dedicated branch and worktree. The active checkout is never the coding target. One
+coding job runs at a time; read-only pull-request summaries may run concurrently.
 
-Three things stand between a raw log and a report worth sending:
+Protected actions always follow this order:
 
-**It finds all of you.** Most developers commit under several identities — a work email, a personal
-email, and two or three spellings of their name. Filtering on a name silently drops the rest.
-neogent matches on **email**, scans every repo to show you which addresses exist, and warns you when
-a repo had activity in the period but none of it matched — the failure that quietly costs you a
-third of your report.
+| Action | Default | Automatic when its setting is enabled |
+| --- | --- | --- |
+| Commit changes | Manual/off | Yes |
+| Push branch | Manual/off | Yes, after commit |
+| Create pull request | Manual/off | Yes, after push |
+| Comment on Jira | Manual/off | Yes, after pull-request creation |
+| Transition Jira issue | Manual/off | Yes, after the Jira comment |
+| Mutate, approve, decline, or merge an existing pull request | Unsupported | Never |
 
-**It counts work, not commits.** Seven commits named `LP missing` are one piece of work that got
-amended and force-pushed. They collapse into a single item. Lockfile-only and empty commits are
-dropped entirely.
-
-**It reads the code when the message is useless.** A commit named `fix` tells nobody anything, so
-neogent sends its diff instead of its message, and the model describes what the code actually does.
-This is what rescues a week of bad commit messages.
+All five automation settings are `false` by default. Enabling a later action does not bypass an
+earlier manual prerequisite. neogent never force-pushes, auto-merges, auto-approves, installs
+dependencies, runs migrations, or accepts arbitrary shell commands from external or model content.
 
 ## Requirements
 
 - Node.js 20 or newer
-- `git` on your PATH
-- An API key from any supported provider — or [Ollama](https://ollama.com), which needs none
+- Git on `PATH`
+- Jira Cloud and Bitbucket Cloud accounts for the integration features
+- One coding backend: an authenticated Codex CLI, authenticated Claude Code, or a configured model
+  API key
 
-## Providers
+Only Jira Cloud and Bitbucket Cloud are supported. Atlassian Data Center, webhooks, and a hosted
+relay are outside the first release.
 
-neogent is not tied to one vendor. Pick a provider in Settings; the key is read from an environment
-variable and never written to the config file.
-
-| Provider | Environment variable | Notes |
-| --- | --- | --- |
-| Anthropic | `ANTHROPIC_API_KEY` | Native SDK, adaptive thinking enabled |
-| OpenAI | `OPENAI_API_KEY` | |
-| OpenRouter | `OPENROUTER_API_KEY` | One key, models from every vendor |
-| Google Gemini | `GEMINI_API_KEY` | Via Gemini's OpenAI-compatible endpoint |
-| Groq | `GROQ_API_KEY` | |
-| DeepSeek | `DEEPSEEK_API_KEY` | |
-| Ollama | — | Local. No key, and nothing leaves your machine |
-| Custom | `LLM_API_KEY` | Any `/chat/completions` endpoint — LM Studio, vLLM, a gateway |
-
-Everything except Anthropic goes through a single OpenAI-compatible adapter, so a provider that is
-not listed usually works: choose **Custom** and paste its base URL.
-
-**Model names are never hardcoded.** Press *Fetch available models* and neogent asks the provider
-for its current list, so this README cannot go stale. The outgoing request is deliberately minimal —
-`model`, `messages`, `stream` and nothing else — because reasoning models on several providers
-reject `temperature` and `max_tokens`.
-
-## Setup
+## Install and run
 
 ```bash
-git clone https://github.com/<you>/neogent.git
+git clone https://github.com/<owner>/neogent.git
 cd neogent
 npm install
-cp .env.example .env      # then set the key for the provider you use
+cp .env.example .env
 npm run dev
 ```
 
-Open <http://localhost:5273>. On first run the UI walks you through three steps: point it at the
-folder holding your projects, tick which email addresses are yours, and pick the report language.
-
-For a non-reloading run instead of `npm run dev`:
+Open <http://localhost:5273> during development. To run the built application:
 
 ```bash
-npm run build && npm start   # serves the built UI on http://localhost:3737
+npm run build
+npm start
 ```
 
-## What gets sent to the API
+The production server listens on <http://localhost:3737> unless `PORT` is set. It accepts only
+loopback Host values and protects browser mutations with same-origin and per-process request checks.
 
-This matters if your repositories belong to an employer, so it is worth being precise. For the
-selected repos and date range, neogent sends:
+## Jira and Bitbucket credentials
 
-- commit subjects and bodies you authored
-- paths of the files each commit touched
-- a **truncated diff, for vague commits only** (capped at 3 000 characters each, 40 000 total)
+Credentials are read from fixed environment variables; they are never accepted in browser settings
+or written to `neogent.config.json`.
 
-It never sends whole files, whole repositories, git history outside the range, or anything from
-commits authored by other people. Paths matching `excludePaths` are stripped from both the file
-lists and the diffs — `.env`, lockfiles, `dist/`, `vendor/` and `node_modules/` are excluded by
-default; add your own in settings.
+```dotenv
+JIRA_EMAIL=you@example.com
+JIRA_API_TOKEN=<jira-token>
+BITBUCKET_USERNAME=<bitbucket-username>
+BITBUCKET_APP_PASSWORD=<bitbucket-app-password>
+```
 
-**Press "Preview what gets sent" before generating.** It shows the exact payload and an estimated
-token count. Nothing leaves your machine until you press Generate.
+Use dedicated, revocable credentials with access limited to the mapped projects and repositories.
+Jira needs issue read access and, only when those protected actions are used, permission to add
+comments and perform the intended transitions. Bitbucket needs repository and pull-request read
+access; branch write and new-pull-request permissions are needed only for those protected actions.
+Do not grant repository administration or pull-request merge permission.
+
+Set the Jira site URL, Bitbucket workspace, and explicit repository mappings in **Agent workspace**.
+Each mapping binds a Jira project (and optionally a component) to one local repository and one
+Bitbucket Cloud repository. neogent does not infer a repository from issue text.
+
+## Coding backends
+
+### Codex CLI
+
+Install the current [Codex CLI](https://learn.chatgpt.com/docs/codex/cli), launch it, and follow its
+sign-in flow:
+
+```bash
+npm install -g @openai/codex
+codex
+```
+
+Codex can use an eligible ChatGPT plan; availability and usage limits are controlled by that plan.
+neogent invokes the installed `codex` executable. It does not receive or manage the Codex OAuth
+token, inspect the Codex credential store, or log you in.
+
+### Claude Code
+
+Install Claude Code using an [official method](https://code.claude.com/docs/en/installation), then
+authenticate and verify its status:
+
+```bash
+claude auth login
+claude auth status --text
+```
+
+Claude Code supports eligible Claude subscriptions and Console/API billing. Provider eligibility,
+billing, and usage limits remain controlled by Anthropic. neogent invokes the installed `claude`
+executable and does not receive or manage its OAuth token or inspect its credential store.
+
+### Direct API fallback
+
+Select **API key fallback** and set only the environment variable for the chosen provider. Examples
+are listed in `.env.example`; keys never belong in JSON configuration. The direct API runner applies
+only bounded, schema-validated file operations inside the isolated worktree. It cannot ask neogent
+to execute shell, Git, or network commands.
 
 ## Configuration
 
-Settings live in `neogent.config.json` (gitignored — it holds your email addresses):
+Copy `neogent.config.example.json` if you prefer to configure the JSON directly. The file is strict,
+versioned, and stores non-secret settings: report roots and identities, provider/model selection,
+Cloud endpoints, explicit repository mappings, five automation booleans, and backend selection.
+`neogent.config.json` and `.neogent/` are gitignored.
 
-| Key | Meaning |
-| --- | --- |
-| `roots` | Folders scanned for repositories |
-| `scanDepth` | How many levels deep to look (1–4, default 2) |
-| `emails` | Your git author emails — the identity filter |
-| `excludeRepos` | Repository folder names to skip entirely |
-| `excludePaths` | Path fragments never sent to the API |
-| `language` | `en` or `id` |
-| `provider` | Preset id: `anthropic`, `openai`, `openrouter`, `gemini`, `groq`, `deepseek`, `ollama`, `custom` |
-| `model` | Model name as the provider spells it |
-| `baseUrl` | Overrides the preset's base URL (required for `custom`) |
-| `reportStyle` | Free-text instructions appended to the prompt (tone, audience, length) |
+The default Jira query is:
 
-## How it works
-
-```
-findRepos      walk roots, stop at the first .git
-scanRepo       count your commits vs everyone's  → identity warning
-collectWork    git log --no-merges --author=<each email> --numstat
-groupCommits   collapse by normalized subject, drop lockfile-only and empty commits
-attachDiffs    git show, for vague subjects only, truncated
-streamReport   one model call, streamed to the browser over SSE
+```text
+assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC
 ```
 
-One API call per report — not an agent loop. The value is in the data preparation, not the prompt,
-which is also why a cheap or local model produces a usable report here.
+Only issues visible to the authenticated Jira user can be returned. Keep queries and polling bounds
+small enough for a local workflow.
 
-## Limitations
+## What leaves the machine
 
-A commit log is a record of **output**, not of effort. Meetings, code review, debugging that never
-produced a commit, and work that lives in someone else's branch are all invisible here. Do not use
-this to justify hours.
+The exact data depends on the feature:
 
-## Stack
+- Weekly reports send selected commit subjects/bodies, touched paths, and bounded diffs for vague
+  commits. Excluded paths are removed first; use **Preview what gets sent** before generation.
+- Issue classification fallback receives sanitized Jira fields.
+- Codex CLI and Claude Code receive a sanitized manifest containing Jira key, summary, description,
+  issue type, components, and labels. The vendor CLI may read eligible files inside the isolated
+  worktree and send context under its own product settings and data policy.
+- Direct API receives that manifest plus at most 200 eligible repository files, capped at 32 KiB per
+  file and 256 KiB total. Sensitive filenames, private keys, binary/oversized files, symlinks, build
+  output, and credential-like content are excluded; detection fails closed.
+- Pull-request summarization sends exactly the bounded digest shown by **Preview model payload**:
+  normalized metadata, commits, changed paths/diff, comments, reviewers, and CI status.
 
-TypeScript throughout. React + Vite for the UI, `node:http` for the local server — no web framework.
-Zod validates local API boundaries, the Anthropic SDK handles Anthropic, and every other provider is
-reached with `fetch`.
+Review the selected provider's retention and training controls before processing employer code.
+Ollama keeps weekly-report generation local; agent CLI and direct-API behavior depends on the chosen
+backend.
+
+## Local data and recovery
+
+neogent persists non-secret configuration in `neogent.config.json` and durable job state in
+`.neogent/jobs.v1.json`, both relative to the directory where the server starts. Job state can include
+the sanitized Jira issue, state transitions, bounded patch preview and validation output, exact
+approval payload/digests, protected-action status, and a redacted hash-chained audit ledger. Files are
+permission-restricted, writes are atomic, and corrupt state fails closed instead of being replaced.
+
+Failed or cancelled worktrees are preserved for inspection. The UI/audit record provides recovery
+commands equivalent to:
+
+```bash
+git worktree remove <isolated-worktree>
+git branch -d <neogent-branch>
+```
+
+Inspect and save the patch first. Run recovery commands yourself from the mapped repository; neogent
+does not automatically delete a worktree or user branch. Never use force deletion unless you have
+independently confirmed the contents are disposable.
+
+## Weekly reports
+
+The report feature scans repository roots, matches commits by author email, groups repeated commit
+subjects, drops empty/lockfile-only work, and uses bounded diffs when a subject is too vague. A commit
+log records output rather than effort, so meetings, reviews, and debugging without a commit remain
+invisible.
+
+Supported report providers are Anthropic, OpenAI, OpenRouter, Gemini, Groq, DeepSeek, Ollama, and a
+saved custom OpenAI-compatible endpoint. Anthropic uses its SDK; the other remote providers use a
+minimal `fetch` adapter. Model names are selected from the provider rather than fixed in code.
+
+## Architecture
+
+```text
+React/Vite UI
+    -> loopback node:http API + SSE
+        -> strict Zod request/config contracts
+        -> durable job, approval, action, and audit store
+        -> Jira Cloud read/protected-write capabilities
+        -> isolated Git worktree + restricted runner + validation
+        -> Bitbucket Cloud read-only PR client and separate new-branch/new-PR capabilities
+        -> bounded report and PR-summary model adapters
+```
+
+React, React DOM, Zod, and the Anthropic SDK are runtime dependencies. Node loads `.env` natively.
+Vite, TypeScript, Biome, Vitest, and Playwright are development/build/test tooling.
+
+## Test and release checks
+
+```bash
+npm run lint
+npm run typecheck
+npm test
+npm run test:integration
+npm run test:e2e
+npm run coverage
+npm run build
+npm run security
+git diff --check
+```
+
+Coverage enforces at least 80% statements, branches, functions, and lines per included file. The
+security command scans tracked content for credential patterns and audits production dependencies.
+Tests use temporary repositories, ephemeral ports, and fake external services; they do not require
+real accounts and never touch existing repositories.
+
+## Security
+
+See [SECURITY.md](SECURITY.md) for supported versions, private reporting guidance, and
+credential-rotation steps.
 
 ## License
 

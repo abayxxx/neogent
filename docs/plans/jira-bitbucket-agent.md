@@ -185,7 +185,7 @@ Your next move: choose direct execution or an optional high-accuracy plan review
   QA scenarios: happy: Playwright drives setup -> Jira refresh -> issue job -> patch review -> approval and separately PR -> preview -> summary; failure: stale approval and offline adapter surface recoverable errors without enabling actions. Evidence `docs/evidence/task-12-jira-bitbucket-agent.log` plus desktop/mobile/dark screenshots.
   Commit: Y | `feat(web): add agent inbox approvals and pr summaries`
 
-- [ ] 13. Update OSS documentation, security policy, and examples
+- [x] 13. Update OSS documentation, security policy, and examples
   What to do / Must NOT do: Update README architecture/privacy/setup, add scoped Jira/Bitbucket credential instructions, Codex/Claude installation and subscription-login prerequisites, API-key fallback, manual-vs-automatic action matrix, threat model, prompt-injection boundary, worktree recovery, data sent to models, test/release commands, and Cloud-only limitations. State that neogent invokes the user's installed CLI and does not receive or manage the vendor OAuth token; availability/usage limits remain governed by the user's provider plan. Correct the runtime-dependency wording and ensure examples contain placeholders only. Add a security-reporting policy without inventing an unavailable contact channel.
   Parallelization: Wave 4 | Blocked by: 2-11 | Blocks: 14
   References: `README.md:20-127`, `.env.example:1-28`, `neogent.config.example.json:1-10`, `package.json:1-26`, all implemented contracts/routes.

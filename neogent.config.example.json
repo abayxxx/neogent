@@ -3,7 +3,7 @@
   "roots": ["/Users/you/Dev"],
   "emails": ["you@work.com", "you@personal.com"],
   "provider": "anthropic",
-  "model": "claude-opus-5",
+  "model": "select-in-settings",
   "baseUrl": "",
   "excludeRepos": ["some-vendor-fork"],
   "excludePaths": [".env", "package-lock.json", "dist/", "vendor/", "node_modules/"],
