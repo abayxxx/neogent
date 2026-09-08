@@ -13,6 +13,9 @@ import {
   readJson,
   setSecurityHeaders,
 } from "./http-security.ts";
+import { DefaultOrchestrationApi } from "./orchestration/default-api.ts";
+import { EventBuffer } from "./orchestration/events.ts";
+import { routeOrchestrationRequest } from "./orchestration/router.ts";
 import { hasCredentials, listModels, ProviderError, resolveProvider } from "./providers.ts";
 import { buildDigest, estimateTokens, streamReport } from "./report.ts";
 import {
@@ -39,6 +42,11 @@ const LOOPBACK_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 type Handler = (req: IncomingMessage, res: ServerResponse) => Promise<void>;
 const requestToken = createRequestToken();
+const orchestrationEvents = new EventBuffer();
+const orchestrationApi = await DefaultOrchestrationApi.create(
+  orchestrationEvents,
+  process.env.NEOGENT_STATE_DIR,
+);
 
 function json(res: ServerResponse, data: unknown, status = 200): void {
   const payload = JSON.stringify(data);
@@ -213,7 +221,16 @@ export const server = createServer(async (req, res) => {
     if (handler) {
       if (req.method === "POST") protectMutation(req, requestToken);
       await handler(req, res);
-    } else await serveStatic(pathname, res);
+    } else {
+      if (req.method === "POST") protectMutation(req, requestToken);
+      const handled = await routeOrchestrationRequest(
+        req,
+        res,
+        orchestrationApi,
+        orchestrationEvents,
+      );
+      if (!handled) await serveStatic(pathname, res);
+    }
   } catch (error) {
     if (!res.headersSent) {
       if (error instanceof HttpError) json(res, { error: error.publicMessage }, error.status);
@@ -223,6 +240,7 @@ export const server = createServer(async (req, res) => {
     } else res.end();
   }
 });
+server.on("close", () => void orchestrationApi.close());
 
 function validateRequestHost(req: IncomingMessage): void {
   const host = req.headers.host;

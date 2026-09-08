@@ -151,6 +151,29 @@ export const reposRangeRequestSchema = z
   .object({ repos: z.array(nonEmptyString), since: date, until: date })
   .strict();
 
+export const emptyRequestSchema = z.object({}).strict();
+export const executeIssueRequestSchema = z
+  .object({ issueKey: nonEmptyString.max(128), requestId: nonEmptyString.max(256).optional() })
+  .strict();
+export const approvalDecisionRequestSchema = z
+  .object({ decision: z.enum(["approve", "reject"]) })
+  .strict();
+export const protectedActionRequestSchema = z
+  .object({
+    approvalId: nonEmptyString.max(256),
+    action: z.enum(["commit", "push", "create_pull_request", "comment_jira", "transition_jira"]),
+    target: nonEmptyString.max(2_048),
+    payload: z.unknown(),
+    worktreeHead: nonEmptyString.max(256),
+  })
+  .strict();
+export const pullRequestRequestSchema = z
+  .object({
+    repository: nonEmptyString.max(256),
+    pullRequestId: z.number().int().positive(),
+  })
+  .strict();
+
 function isSafeProviderUrl(value: string): boolean {
   if (value === "") return true;
   try {

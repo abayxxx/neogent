@@ -75,6 +75,19 @@ const searchPageSchema = z
   .passthrough();
 
 const commentResultSchema = z.object({ id: z.string().min(1) }).passthrough();
+const transitionsResultSchema = z
+  .object({
+    transitions: z.array(
+      z
+        .object({
+          id: z.string().regex(TRANSITION_ID_PATTERN),
+          name: z.string().min(1),
+          to: z.object({ name: z.string().min(1) }).passthrough(),
+        })
+        .passthrough(),
+    ),
+  })
+  .passthrough();
 type RawIssue = z.infer<typeof rawIssueSchema>;
 
 export class JiraError extends Error {
@@ -146,6 +159,16 @@ export interface JiraSearchOptions {
 export interface JiraReadClient {
   readonly searchIssues: (options?: JiraSearchOptions) => Promise<readonly NormalizedJiraIssue[]>;
   readonly getIssue: (issueKey: string, signal?: AbortSignal) => Promise<NormalizedJiraIssue>;
+  readonly listTransitions: (
+    issueKey: string,
+    signal?: AbortSignal,
+  ) => Promise<readonly JiraTransition[]>;
+}
+
+export interface JiraTransition {
+  readonly id: string;
+  readonly name: string;
+  readonly toStatus: string;
 }
 
 export interface JiraCommentRequest {
@@ -542,6 +565,22 @@ export function createJiraClient(options: JiraClientOptions): JiraClient {
         schema: rawIssueSchema,
       });
       return normalizeIssue(result, browseBaseUrl);
+    },
+
+    async listTransitions(issueKey: string, signal?: AbortSignal) {
+      const key = validIssueKey(issueKey);
+      const result = await jiraJson(readTransport, {
+        url: endpoint(`rest/api/3/issue/${encodeURIComponent(key)}/transitions`),
+        method: "GET",
+        headers: await headers(signal),
+        signal,
+        schema: transitionsResultSchema,
+      });
+      return Object.freeze(
+        result.transitions.map((transition) =>
+          Object.freeze({ id: transition.id, name: transition.name, toStatus: transition.to.name }),
+        ),
+      );
     },
   });
 

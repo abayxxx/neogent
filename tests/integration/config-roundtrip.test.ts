@@ -16,6 +16,7 @@ afterEach(() => {
   delete process.env.NEOGENT_CONFIG_PATH;
   delete process.env.NEOGENT_NO_LISTEN;
   delete process.env.NEOGENT_SKIP_ENV_FILE;
+  delete process.env.NEOGENT_STATE_DIR;
 });
 
 describe("versioned configuration round trip", () => {
@@ -158,6 +159,7 @@ describe("versioned configuration round trip", () => {
     const original = await readFile(configPath, "utf8");
     vi.resetModules();
     process.env.NEOGENT_CONFIG_PATH = configPath;
+    process.env.NEOGENT_STATE_DIR = path.join(stateRoot, "jobs");
     process.env.NEOGENT_NO_LISTEN = "1";
     process.env.NEOGENT_SKIP_ENV_FILE = "1";
     const { server } = await import("../../server/index.ts");

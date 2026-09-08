@@ -1,0 +1,20 @@
+Phase 2 Todo 11 — orchestration APIs, approvals, actions, and SSE
+Date: 2026-09-08
+
+Implemented:
+- Typed routes for connection health, Jira inbox, jobs/cancel, approvals/actions, PR reads/digest/summary,
+  audit retrieval, and bounded SSE events.
+- Durable fixed action chain: commit -> push -> create PR -> Jira comment -> Jira transition.
+- Manual prerequisites pause downstream automation; policy is rechecked immediately before dispatch.
+- Exact approval digest, single-use authorization, durable pre-dispatch idempotency ledger, replay rejection,
+  restart recovery, and uncertain state for interrupted or cancelled external actions.
+- Cancellation reaches runner processes, automatic/manual action dispatch, and Git subprocesses.
+
+Verification:
+- Final integration command: 15 files and 138 tests passed.
+- Default production API: 11 integration scenarios; coordinator: 5; action executor: 2.
+- Full coverage passed; orchestration modules 93.72% statements and 85.50% branches;
+  default-api.ts 91.69% statements and 81.56% branches.
+- HTTP security tests cover malformed/auth/origin/token boundaries; stale and altered approvals never write.
+- Lint, typecheck, build, security, and diff check passed.
+- Final independent combined code/security review: PASS.

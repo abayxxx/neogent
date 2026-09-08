@@ -224,6 +224,24 @@ describe("Jira adapter", () => {
     );
   });
 
+  it("lists normalized Jira transitions through the read boundary", async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      jsonResponse({
+        transitions: [{ id: "31", name: "Resolve", to: { name: "Done" }, extra: true }],
+      }),
+    );
+    const client = createJiraClient({
+      baseUrl: origin,
+      credentials: apiTokenCredential(),
+      transport: { fetch: fetchMock },
+    });
+    await expect(client.read.listTransitions("APP-1")).resolves.toEqual([
+      { id: "31", name: "Resolve", toStatus: "Done" },
+    ]);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain("/issue/APP-1/transitions");
+    expect(fetchMock.mock.calls[0]?.[1]?.method).toBe("GET");
+  });
+
   it("normalizes bounded ADF as inert text and deterministically coalesces versions", async () => {
     const longText = "x".repeat(40_000);
     const older = issue();
