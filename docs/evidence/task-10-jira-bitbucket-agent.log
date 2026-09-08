@@ -1,0 +1,16 @@
+Phase 2 Todo 10 — bounded read-only PR summarization
+Date: 2026-09-08
+
+Implemented:
+- Deterministic, capped PR digest covering metadata, commits, paths/diff, comments, reviewers, and CI.
+- Exact preview bytes are the sole model input; credential-shaped and opaque content is redacted.
+- Structured summary sections: purpose, key changes, risks, tests/CI, and reviewer attention.
+- Existing pull requests remain read-only in adapters, routes, and UI; injection-shaped HTML is inert.
+
+Verification:
+- Summary unit tests: 4 passed; wire integration test: 1 passed.
+- Summary module coverage: 100% statements/lines/functions and 82.35% branches.
+- Playwright rendered the safe preview and summary; screenshot: docs/evidence/task-10-pr-summary.png.
+- Combined final gates: 284 unit, 138 integration, 3 E2E, and 422 coverage tests passed.
+- Secret scan and production dependency audit passed with 0 vulnerabilities.
+- Final independent combined code/security review: PASS.
