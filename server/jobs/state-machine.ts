@@ -1,10 +1,16 @@
 import type { JobState, JobStateTransition } from "../../shared/contracts.ts";
 
 export const allowedJobTransitions = Object.freeze({
-  queued: Object.freeze(["classifying", "cancelled"]),
-  classifying: Object.freeze(["ready", "failed", "cancelled"]),
-  ready: Object.freeze(["running", "cancelled"]),
-  running: Object.freeze(["validation_failed", "awaiting_approval", "failed", "cancelled"]),
+  queued: Object.freeze(["classifying", "failed", "cancelled"]),
+  classifying: Object.freeze(["ready", "completed", "failed", "cancelled"]),
+  ready: Object.freeze(["running", "failed", "cancelled"]),
+  running: Object.freeze([
+    "validation_failed",
+    "awaiting_approval",
+    "completed",
+    "failed",
+    "cancelled",
+  ]),
   validation_failed: Object.freeze(["running", "failed", "cancelled"]),
   awaiting_approval: Object.freeze(["executing_action", "failed", "cancelled"]),
   executing_action: Object.freeze(["awaiting_approval", "completed", "failed", "cancelled"]),

@@ -89,12 +89,14 @@ export interface CompletionRequest {
   system: string;
   user: string;
   config: Config;
+  signal?: AbortSignal;
 }
 
 export async function* streamCompletion({
   system,
   user,
   config,
+  signal,
 }: CompletionRequest): AsyncGenerator<string> {
   const resolved = resolveProvider(config);
   requireKey(resolved);
@@ -103,9 +105,9 @@ export async function* streamCompletion({
   }
 
   if (resolved.preset.kind === "anthropic") {
-    yield* streamAnthropic(resolved, system, user);
+    yield* streamAnthropic(resolved, system, user, signal);
   } else {
-    yield* streamOpenAICompatible(resolved, system, user);
+    yield* streamOpenAICompatible(resolved, system, user, signal);
   }
 }
 
@@ -113,15 +115,19 @@ async function* streamAnthropic(
   resolved: Resolved,
   system: string,
   user: string,
+  signal?: AbortSignal,
 ): AsyncGenerator<string> {
   const client = new Anthropic({ apiKey: resolved.apiKey });
-  const stream = client.messages.stream({
+  const parameters = {
     model: resolved.model,
     max_tokens: 8000,
-    thinking: { type: "adaptive" },
+    thinking: { type: "adaptive" as const },
     system,
-    messages: [{ role: "user", content: user }],
-  });
+    messages: [{ role: "user" as const, content: user }],
+  };
+  const stream = signal
+    ? client.messages.stream(parameters, { signal })
+    : client.messages.stream(parameters);
 
   for await (const event of stream) {
     if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
@@ -144,6 +150,7 @@ async function* streamOpenAICompatible(
   resolved: Resolved,
   system: string,
   user: string,
+  signal?: AbortSignal,
 ): AsyncGenerator<string> {
   if (!resolved.baseUrl) throw new ProviderError("No base URL configured for this provider.");
 
@@ -158,6 +165,7 @@ async function* streamOpenAICompatible(
         { role: "user", content: user },
       ],
     }),
+    signal,
   });
 
   if (!response.ok || !response.body) {

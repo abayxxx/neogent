@@ -10,15 +10,19 @@ export type ProviderKind = "anthropic" | "openai-compatible";
 
 export type {
   ActionApproval,
+  ActionExecutionRecord,
+  ActionExecutionStatus,
   ActionType,
   AgentBackend,
   AgentBackendStatus,
+  AgentExecutionRecord,
   AuditEvent,
   AutomationPolicy,
   BitbucketConnectionSettings,
   ClassificationKind,
   IssueClassification,
   JiraConnectionSettings,
+  JobOutcome,
   JobState,
   JobStateTransition,
   NormalizedBitbucketPullRequest,
@@ -26,6 +30,7 @@ export type {
   RedactedConnectionStatus,
   RedactedJobDto,
   RepositoryMapping,
+  RunnerResultStatus,
 } from "./contracts.ts";
 
 export interface ProviderPreset {

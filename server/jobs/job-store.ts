@@ -13,11 +13,20 @@ import {
 import path from "node:path";
 import { z } from "zod";
 import {
+  ACTION_EXECUTION_STATUSES,
   ACTION_TYPES,
+  type ActionExecutionRecord,
+  type AgentExecutionRecord,
   type ApprovalStatus,
   type AuditEventKind,
+  issueClassificationSchema,
+  JOB_OUTCOMES,
   JOB_STATES,
   jobStateTransitionSchema,
+  type NormalizedJiraIssue,
+  normalizedJiraIssueSchema,
+  RUNNER_RESULT_STATUSES,
+  validationCommandResultSchema,
 } from "../../shared/contracts.ts";
 import {
   type ApprovalBinding,
@@ -26,7 +35,12 @@ import {
   canonicalJson,
   validateApprovalBinding,
 } from "./approval.ts";
-import { boundedAuditDetails, capUtf8Output, redactValue } from "./redaction.ts";
+import {
+  boundedAuditDetails,
+  capUtf8Output,
+  redactNormalizedJiraIssue,
+  redactValue,
+} from "./redaction.ts";
 import { transitionJobState } from "./state-machine.ts";
 
 const STATE_VERSION = 1 as const;
@@ -40,7 +54,27 @@ const storedJobSchema = z
     id: z.string().min(1),
     requestId: z.string().min(1),
     issueKey: z.string().min(1),
+    issue: normalizedJiraIssueSchema.optional(),
     state: z.enum(JOB_STATES),
+    classification: issueClassificationSchema.optional(),
+    execution: z
+      .object({
+        backend: z.enum(["codex-cli", "claude-code", "direct-api"]),
+        status: z.enum(RUNNER_RESULT_STATUSES),
+        worktreeHead: z.string().min(1).max(256).optional(),
+        patchDigest: z
+          .string()
+          .regex(/^sha256:[a-f0-9]{64}$/)
+          .optional(),
+        patchPreview: z.string().max(DEFAULT_MAX_OUTPUT_BYTES).optional(),
+        patchTruncated: z.boolean().optional(),
+        summary: z.string().max(DEFAULT_MAX_OUTPUT_BYTES),
+        validations: z.array(validationCommandResultSchema).max(16),
+      })
+      .strict()
+      .optional(),
+    outcome: z.enum(JOB_OUTCOMES).optional(),
+    completedActions: z.array(z.enum(ACTION_TYPES)).default([]),
     transitions: z.array(jobStateTransitionSchema),
     createdAt: z.string().datetime({ offset: true }),
     updatedAt: z.string().datetime({ offset: true }),
@@ -54,11 +88,24 @@ const storedApprovalSchema = z
     action: z.enum(ACTION_TYPES),
     target: z.string().min(1),
     payloadDigest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
+    payload: z.json().optional(),
     worktreeHead: z.string().min(1),
     status: approvalStatusSchema,
     requestedAt: z.string().datetime({ offset: true }),
     decidedAt: z.string().datetime({ offset: true }).optional(),
     consumedAt: z.string().datetime({ offset: true }).optional(),
+  })
+  .strict();
+const storedActionSchema = z
+  .object({
+    jobId: z.string().min(1),
+    action: z.enum(ACTION_TYPES),
+    idempotencyKey: z.string().min(1).max(512),
+    payloadDigest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
+    status: z.enum(ACTION_EXECUTION_STATUSES),
+    startedAt: z.string().datetime({ offset: true }),
+    finishedAt: z.string().datetime({ offset: true }).optional(),
+    detail: z.string().max(DEFAULT_MAX_OUTPUT_BYTES).optional(),
   })
   .strict();
 const auditKindSchema = z.enum([
@@ -69,6 +116,8 @@ const auditKindSchema = z.enum([
   "action_started",
   "action_completed",
   "action_failed",
+  "action_uncertain",
+  "runner_result_recorded",
   "job_cancelled",
 ]);
 const auditValueSchema = z.union([z.string(), z.number(), z.boolean(), z.null()]);
@@ -93,12 +142,14 @@ const snapshotSchema = z
     revision: z.number().int().nonnegative(),
     jobs: z.record(z.string(), storedJobSchema),
     approvals: z.record(z.string(), storedApprovalSchema),
+    actions: z.record(z.string(), storedActionSchema).default({}),
     audit: z.array(storedAuditSchema),
   })
   .strict();
 
 export type StoredJob = z.infer<typeof storedJobSchema>;
 export type StoredApproval = z.infer<typeof storedApprovalSchema>;
+export type StoredAction = z.infer<typeof storedActionSchema>;
 export type StoredAuditEvent = z.infer<typeof storedAuditSchema>;
 export type JobStoreSnapshot = z.infer<typeof snapshotSchema>;
 
@@ -191,6 +242,7 @@ export interface CreateJobInput {
   readonly id: string;
   readonly requestId: string;
   readonly issueKey: string;
+  readonly issue?: NormalizedJiraIssue;
   readonly occurredAt?: string;
 }
 
@@ -208,8 +260,15 @@ export interface AppendAuditInput {
   readonly details: Readonly<Record<string, unknown>>;
 }
 
+export interface BeginActionInput {
+  readonly jobId: string;
+  readonly action: ActionExecutionRecord["action"];
+  readonly idempotencyKey: string;
+  readonly payloadDigest: string;
+}
+
 function emptySnapshot(): JobStoreSnapshot {
-  return { version: STATE_VERSION, revision: 0, jobs: {}, approvals: {}, audit: [] };
+  return { version: STATE_VERSION, revision: 0, jobs: {}, approvals: {}, actions: {}, audit: [] };
 }
 
 function isErrorCode(error: unknown, code: string): boolean {
@@ -424,11 +483,22 @@ export class JobStore {
       if (snapshot.jobs[input.id] !== undefined)
         throw new Error(`Job already exists: ${input.id}.`);
       const occurredAt = input.occurredAt ?? new Date().toISOString();
+      const sanitizedIssue = input.issue ? redactNormalizedJiraIssue(input.issue) : undefined;
       const job: StoredJob = {
         id: input.id,
         requestId: input.requestId,
         issueKey: input.issueKey,
+        ...(sanitizedIssue
+          ? {
+              issue: {
+                ...sanitizedIssue,
+                components: [...sanitizedIssue.components],
+                labels: [...sanitizedIssue.labels],
+              },
+            }
+          : {}),
         state: "queued",
+        completedActions: [],
         transitions: [],
         createdAt: occurredAt,
         updatedAt: occurredAt,
@@ -500,6 +570,161 @@ export class JobStore {
     });
   }
 
+  async recordClassification(
+    jobId: string,
+    classification: Parameters<typeof issueClassificationSchema.parse>[0],
+    expectedRevision: number,
+    occurredAt: string,
+  ): Promise<JobStoreSnapshot> {
+    return this.#mutate(expectedRevision, (snapshot) => {
+      const job = snapshot.jobs[jobId];
+      if (job === undefined) throw new JobNotFoundError(jobId);
+      if (job.state !== "classifying") throw new Error("Job is not being classified.");
+      const parsed = issueClassificationSchema.parse(classification);
+      const safeClassification = {
+        ...parsed,
+        reason: capUtf8Output(String(redactValue(parsed.reason)), this.#maxOutputBytes).text,
+      };
+      const classified =
+        safeClassification.kind === "unsupported"
+          ? {
+              ...transitionJobState(job, "completed", occurredAt, safeClassification.reason),
+              classification: safeClassification,
+              outcome: "unsupported" as const,
+            }
+          : { ...job, classification: safeClassification, updatedAt: occurredAt };
+      return appendHashedAudit(
+        { ...snapshot, jobs: { ...snapshot.jobs, [jobId]: classified } },
+        {
+          id: randomUUID(),
+          jobId,
+          kind: "classification_recorded",
+          occurredAt,
+          summary: "Issue classification recorded",
+          details: { kind: safeClassification.kind, confidence: safeClassification.confidence },
+        },
+        this.#maxOutputBytes,
+      );
+    });
+  }
+
+  async recordExecutionResult(
+    jobId: string,
+    execution: AgentExecutionRecord,
+    expectedRevision: number,
+    occurredAt: string,
+  ): Promise<JobStoreSnapshot> {
+    return this.#mutate(expectedRevision, (snapshot) => {
+      const job = snapshot.jobs[jobId];
+      if (job === undefined) throw new JobNotFoundError(jobId);
+      if (job.state !== "running") throw new Error("Job is not running.");
+      const safeExecution = {
+        ...execution,
+        summary: capUtf8Output(String(redactValue(execution.summary)), this.#maxOutputBytes).text,
+        ...(execution.patchPreview === undefined
+          ? {}
+          : {
+              patchPreview: capUtf8Output(
+                String(redactValue(execution.patchPreview, "externalContent")),
+                this.#maxOutputBytes,
+              ).text,
+            }),
+        validations: execution.validations.map((validation) => ({
+          ...validation,
+          output: capUtf8Output(String(redactValue(validation.output)), this.#maxOutputBytes).text,
+        })),
+      };
+      const executionSchema = storedJobSchema.shape.execution.unwrap();
+      const parsed = executionSchema.parse(safeExecution);
+      let changed: StoredJob = { ...job, execution: parsed, updatedAt: occurredAt };
+      if (parsed.status === "no_changes") {
+        changed = {
+          ...transitionJobState(changed, "completed", occurredAt),
+          outcome: "no_changes",
+        };
+      } else if (parsed.status === "changes_ready") {
+        changed = { ...changed, outcome: "changes_ready" };
+      } else if (parsed.status === "validation_failed") {
+        changed = {
+          ...transitionJobState(changed, "validation_failed", occurredAt),
+          outcome: "validation_failed",
+        };
+      } else {
+        const terminal = parsed.status === "cancelled" ? "cancelled" : "failed";
+        changed = transitionJobState(changed, terminal, occurredAt);
+      }
+      return appendHashedAudit(
+        { ...snapshot, jobs: { ...snapshot.jobs, [jobId]: changed } },
+        {
+          id: randomUUID(),
+          jobId,
+          kind: "runner_result_recorded",
+          occurredAt,
+          summary: "Coding runner result recorded",
+          details: { backend: parsed.backend, status: parsed.status },
+        },
+        this.#maxOutputBytes,
+      );
+    });
+  }
+
+  async beginAction(
+    input: BeginActionInput,
+    expectedRevision: number,
+    occurredAt: string,
+  ): Promise<JobStoreSnapshot> {
+    return this.#mutate(expectedRevision, (snapshot) => {
+      if (snapshot.jobs[input.jobId] === undefined) throw new JobNotFoundError(input.jobId);
+      if (snapshot.actions[input.idempotencyKey] !== undefined) {
+        throw new ApprovalReplayError();
+      }
+      const action = storedActionSchema.parse({
+        ...input,
+        status: "executing",
+        startedAt: occurredAt,
+      });
+      return appendHashedAudit(
+        { ...snapshot, actions: { ...snapshot.actions, [input.idempotencyKey]: action } },
+        {
+          id: randomUUID(),
+          jobId: input.jobId,
+          kind: "action_started",
+          occurredAt,
+          summary: "Protected action dispatch recorded",
+          details: { action: input.action, idempotencyKey: input.idempotencyKey },
+        },
+        this.#maxOutputBytes,
+      );
+    });
+  }
+
+  async markActionUncertain(
+    idempotencyKey: string,
+    expectedRevision: number,
+    occurredAt: string,
+    detail: string,
+  ): Promise<JobStoreSnapshot> {
+    return this.#finishAction(idempotencyKey, "uncertain", expectedRevision, occurredAt, detail);
+  }
+
+  async completeAction(
+    idempotencyKey: string,
+    expectedRevision: number,
+    occurredAt: string,
+    detail?: string,
+  ): Promise<JobStoreSnapshot> {
+    return this.#finishAction(idempotencyKey, "completed", expectedRevision, occurredAt, detail);
+  }
+
+  async failAction(
+    idempotencyKey: string,
+    expectedRevision: number,
+    occurredAt: string,
+    detail: string,
+  ): Promise<JobStoreSnapshot> {
+    return this.#finishAction(idempotencyKey, "failed", expectedRevision, occurredAt, detail);
+  }
+
   async requestApproval(
     input: RequestApprovalInput,
     expectedRevision: number,
@@ -517,6 +742,12 @@ export class JobStore {
       if (redactValue(input.binding.target) !== input.binding.target) {
         throw new ApprovalMismatchError("Approval target contains credential-shaped data.");
       }
+      const redactedPayload = redactValue(input.binding.payload);
+      if (
+        canonicalJson(redactedPayload as Parameters<typeof canonicalJson>[0]).includes("[REDACTED]")
+      ) {
+        throw new ApprovalMismatchError("Approval payload contains credential-shaped data.");
+      }
       const existingForAction = Object.values(snapshot.approvals).some(
         (approval) =>
           approval.jobId === job.id &&
@@ -531,6 +762,7 @@ export class JobStore {
         action: input.binding.action,
         target: input.binding.target,
         payloadDigest: canonicalApprovalDigest(input.binding),
+        payload: JSON.parse(canonicalJson(input.binding.payload)),
         worktreeHead: input.binding.worktreeHead,
         status: "pending",
         requestedAt: occurredAt,
@@ -638,12 +870,113 @@ export class JobStore {
     );
   }
 
+  /**
+   * Fail closed after a process restart. Waiting approvals are recoverable and
+   * remain untouched; work that was only in memory is never replayed blindly.
+   */
+  async reconcileInterruptedWork(occurredAt = new Date().toISOString()): Promise<JobStoreSnapshot> {
+    let snapshot = this.snapshot();
+    for (const action of Object.values(snapshot.actions)) {
+      if (action.status !== "executing") continue;
+      snapshot = await this.markActionUncertain(
+        action.idempotencyKey,
+        snapshot.revision,
+        occurredAt,
+        "Execution was interrupted; reconcile the external target before retrying.",
+      );
+    }
+    for (const job of Object.values(snapshot.jobs)) {
+      if (
+        ![
+          "queued",
+          "classifying",
+          "ready",
+          "running",
+          "validation_failed",
+          "executing_action",
+        ].includes(job.state)
+      ) {
+        continue;
+      }
+      snapshot = await this.transitionJob(
+        job.id,
+        "failed",
+        snapshot.revision,
+        occurredAt,
+        job.state === "executing_action"
+          ? "An action was interrupted and requires reconciliation before retrying."
+          : "The local process restarted before this job completed; start a new request to retry.",
+      );
+    }
+    return snapshot;
+  }
+
   async close(): Promise<void> {
     if (this.#closed) return;
     this.#closed = true;
     await this.#queue;
     await this.#lockHandle.close();
     await unlink(this.#lockPath).catch(() => undefined);
+  }
+
+  #finishAction(
+    idempotencyKey: string,
+    status: "completed" | "failed" | "uncertain",
+    expectedRevision: number,
+    occurredAt: string,
+    detail?: string,
+  ): Promise<JobStoreSnapshot> {
+    return this.#mutate(expectedRevision, (snapshot) => {
+      const action = snapshot.actions[idempotencyKey];
+      if (action === undefined) throw new Error(`Action not found: ${idempotencyKey}.`);
+      if (action.status !== "executing") throw new ApprovalReplayError();
+      const safeDetail =
+        detail === undefined
+          ? undefined
+          : capUtf8Output(String(redactValue(detail)), this.#maxOutputBytes).text;
+      const changed: StoredAction = {
+        ...action,
+        status,
+        finishedAt: occurredAt,
+        ...(safeDetail === undefined ? {} : { detail: safeDetail }),
+      };
+      const job = snapshot.jobs[action.jobId];
+      if (job === undefined) throw new JobNotFoundError(action.jobId);
+      const completedActions =
+        status === "completed" && !job.completedActions.includes(action.action)
+          ? [...job.completedActions, action.action]
+          : job.completedActions;
+      const changedJob = {
+        ...job,
+        completedActions,
+        ...(status === "completed" && completedActions.length === ACTION_TYPES.length
+          ? { outcome: "actions_completed" as const }
+          : {}),
+        updatedAt: occurredAt,
+      };
+      const kind =
+        status === "completed"
+          ? "action_completed"
+          : status === "uncertain"
+            ? "action_uncertain"
+            : "action_failed";
+      return appendHashedAudit(
+        {
+          ...snapshot,
+          jobs: { ...snapshot.jobs, [job.id]: changedJob },
+          actions: { ...snapshot.actions, [idempotencyKey]: changed },
+        },
+        {
+          id: randomUUID(),
+          jobId: job.id,
+          kind,
+          occurredAt,
+          summary: `Protected action marked ${status}`,
+          details: { action: action.action, idempotencyKey, status },
+        },
+        this.#maxOutputBytes,
+      );
+    });
   }
 
   #mutate(

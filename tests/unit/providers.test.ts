@@ -106,6 +106,24 @@ describe("provider boundary", () => {
     });
   });
 
+  it("forwards cancellation to the Anthropic stream", async () => {
+    process.env.ANTHROPIC_API_KEY = "test-key";
+    const controller = new AbortController();
+    anthropicMocks.stream.mockReturnValue({
+      async *[Symbol.asyncIterator]() {},
+      finalMessage: vi.fn().mockResolvedValue({ stop_reason: "end_turn" }),
+    });
+    for await (const _chunk of streamCompletion({
+      system: "system",
+      user: "user",
+      config: { ...baseConfig, provider: "anthropic", model: "claude-test" },
+      signal: controller.signal,
+    })) {
+      // No text events in this fixture.
+    }
+    expect(anthropicMocks.stream.mock.calls[0]?.[1]).toEqual({ signal: controller.signal });
+  });
+
   it("reports Anthropic refusals with a bounded message", async () => {
     process.env.ANTHROPIC_API_KEY = "test-key";
     anthropicMocks.stream.mockReturnValue({

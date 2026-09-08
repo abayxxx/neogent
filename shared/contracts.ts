@@ -97,12 +97,21 @@ export const AUTOMATION_POLICY_DEFAULTS: AutomationPolicy = Object.freeze({
 
 export type ApprovalStatus = "pending" | "approved" | "rejected" | "consumed" | "stale";
 
+export type JsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | readonly JsonValue[]
+  | { readonly [key: string]: JsonValue };
+
 export interface ActionApproval {
   readonly id: string;
   readonly jobId: string;
   readonly action: ActionType;
   readonly target: string;
   readonly payloadDigest: string;
+  readonly payload?: JsonValue;
   readonly worktreeHead: string;
   readonly status: ApprovalStatus;
   readonly requestedAt: string;
@@ -117,7 +126,53 @@ export type AuditEventKind =
   | "action_started"
   | "action_completed"
   | "action_failed"
+  | "action_uncertain"
+  | "runner_result_recorded"
   | "job_cancelled";
+
+export const JOB_OUTCOMES = [
+  "unsupported",
+  "no_changes",
+  "changes_ready",
+  "validation_failed",
+  "actions_completed",
+] as const;
+export type JobOutcome = (typeof JOB_OUTCOMES)[number];
+
+export const RUNNER_RESULT_STATUSES = [
+  "changes_ready",
+  "no_changes",
+  "validation_failed",
+  "failed",
+  "cancelled",
+  "timed_out",
+] as const;
+export type RunnerResultStatus = (typeof RUNNER_RESULT_STATUSES)[number];
+
+export interface AgentExecutionRecord {
+  readonly backend: AgentBackend["kind"];
+  readonly status: RunnerResultStatus;
+  readonly worktreeHead?: string;
+  readonly patchDigest?: string;
+  readonly patchPreview?: string;
+  readonly patchTruncated?: boolean;
+  readonly summary: string;
+  readonly validations: readonly ValidationCommandResult[];
+}
+
+export const ACTION_EXECUTION_STATUSES = ["executing", "completed", "failed", "uncertain"] as const;
+export type ActionExecutionStatus = (typeof ACTION_EXECUTION_STATUSES)[number];
+
+export interface ActionExecutionRecord {
+  readonly jobId: string;
+  readonly action: ActionType;
+  readonly idempotencyKey: string;
+  readonly payloadDigest: string;
+  readonly status: ActionExecutionStatus;
+  readonly startedAt: string;
+  readonly finishedAt?: string;
+  readonly detail?: string;
+}
 
 export type RedactedAuditValue = string | number | boolean | null;
 
@@ -164,6 +219,9 @@ export interface RedactedJobDto {
   readonly issueKey: string;
   readonly state: JobState;
   readonly classification?: IssueClassification;
+  readonly execution?: AgentExecutionRecord;
+  readonly outcome?: JobOutcome;
+  readonly completedActions: readonly ActionType[];
   readonly pendingApproval?: ActionApproval;
   readonly transitions: readonly JobStateTransition[];
   readonly createdAt: string;
@@ -248,6 +306,7 @@ export const actionApprovalSchema = z
     action: z.enum(ACTION_TYPES),
     target: nonEmptyString,
     payloadDigest: nonEmptyString,
+    payload: z.json().optional(),
     worktreeHead: nonEmptyString,
     status: z.enum(["pending", "approved", "rejected", "consumed", "stale"]),
     requestedAt: timestamp,
@@ -268,6 +327,8 @@ export const auditEventSchema = z
       "action_started",
       "action_completed",
       "action_failed",
+      "action_uncertain",
+      "runner_result_recorded",
       "job_cancelled",
     ]),
     occurredAt: timestamp,
@@ -322,6 +383,38 @@ export const redactedJobDtoSchema = z
     issueKey: nonEmptyString,
     state: z.enum(JOB_STATES),
     classification: issueClassificationSchema.optional(),
+    execution: z
+      .object({
+        backend: z.enum(["codex-cli", "claude-code", "direct-api"]),
+        status: z.enum(RUNNER_RESULT_STATUSES),
+        worktreeHead: nonEmptyString.max(256).optional(),
+        patchDigest: z
+          .string()
+          .regex(/^sha256:[a-f0-9]{64}$/)
+          .optional(),
+        patchPreview: z
+          .string()
+          .max(64 * 1024)
+          .optional(),
+        patchTruncated: z.boolean().optional(),
+        summary: z.string().max(64 * 1024),
+        validations: z.array(
+          z
+            .object({
+              name: z.enum(["test", "typecheck", "lint", "build"]),
+              status: z.enum(["passed", "failed", "timed_out", "cancelled", "unavailable"]),
+              exitCode: z.number().int().nullable(),
+              output: z.string().max(256 * 1024),
+              durationMs: z.number().finite().nonnegative(),
+              truncated: z.boolean().optional(),
+            })
+            .strict(),
+        ),
+      })
+      .strict()
+      .optional(),
+    outcome: z.enum(JOB_OUTCOMES).optional(),
+    completedActions: z.array(z.enum(ACTION_TYPES)).default([]),
     pendingApproval: actionApprovalSchema.optional(),
     transitions: z.array(jobStateTransitionSchema),
     createdAt: timestamp,

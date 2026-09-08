@@ -8,10 +8,10 @@ import { JOB_STATES, type JobState } from "../../../shared/contracts.ts";
 
 describe("job state machine", () => {
   const expected = {
-    queued: ["classifying", "cancelled"],
-    classifying: ["ready", "failed", "cancelled"],
-    ready: ["running", "cancelled"],
-    running: ["validation_failed", "awaiting_approval", "failed", "cancelled"],
+    queued: ["classifying", "failed", "cancelled"],
+    classifying: ["ready", "completed", "failed", "cancelled"],
+    ready: ["running", "failed", "cancelled"],
+    running: ["validation_failed", "awaiting_approval", "completed", "failed", "cancelled"],
     validation_failed: ["running", "failed", "cancelled"],
     awaiting_approval: ["executing_action", "failed", "cancelled"],
     executing_action: ["awaiting_approval", "completed", "failed", "cancelled"],

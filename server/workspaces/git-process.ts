@@ -52,7 +52,9 @@ function executeGitRaw(
   args: readonly string[],
   acceptedExitCodes: readonly number[],
   maximumOutputBytes = MAX_GIT_OUTPUT,
+  signal?: AbortSignal,
 ): Promise<string> {
+  signal?.throwIfAborted();
   return new Promise((resolve, reject) => {
     execFile(
       "git",
@@ -63,9 +65,16 @@ function executeGitRaw(
         env: minimalEnvironment(),
         maxBuffer: maximumOutputBytes,
         shell: false,
+        signal,
         windowsHide: true,
       },
       (error, stdout) => {
+        if (signal?.aborted) {
+          reject(
+            signal.reason ?? new DOMException("The Git operation was cancelled.", "AbortError"),
+          );
+          return;
+        }
         if (
           error === null ||
           (typeof error.code === "number" && acceptedExitCodes.includes(error.code))
@@ -92,11 +101,13 @@ function executeGitRaw(
   });
 }
 
-async function assertNoUnsafeLocalConfig(cwd: string): Promise<void> {
+async function assertNoUnsafeLocalConfig(cwd: string, signal?: AbortSignal): Promise<void> {
   const keys = await executeGitRaw(
     cwd,
     ["config", "--local", "--name-only", "--null", "--list"],
     [0],
+    MAX_GIT_OUTPUT,
+    signal,
   );
   if (keys.split("\0").some((key) => key !== "" && isUnsafeLocalConfigKey(key))) {
     throw new WorkspaceError(
@@ -111,15 +122,20 @@ async function executeGit(
   args: readonly string[],
   acceptedExitCodes: readonly number[],
   maximumOutputBytes = MAX_GIT_OUTPUT,
+  signal?: AbortSignal,
 ): Promise<string> {
   // This inspection uses only Git's config parser and runs before commands such as
   // status, diff, and checkout that can invoke a configured driver.
-  await assertNoUnsafeLocalConfig(cwd);
-  return executeGitRaw(cwd, args, acceptedExitCodes, maximumOutputBytes);
+  await assertNoUnsafeLocalConfig(cwd, signal);
+  return executeGitRaw(cwd, args, acceptedExitCodes, maximumOutputBytes, signal);
 }
 
-export function runGit(cwd: string, args: readonly string[]): Promise<string> {
-  return executeGit(cwd, args, [0]);
+export function runGit(
+  cwd: string,
+  args: readonly string[],
+  signal?: AbortSignal,
+): Promise<string> {
+  return executeGit(cwd, args, [0], MAX_GIT_OUTPUT, signal);
 }
 
 export function runGitCapped(

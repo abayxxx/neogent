@@ -1,4 +1,4 @@
-import type { RedactedAuditValue } from "../../shared/contracts.ts";
+import type { NormalizedJiraIssue, RedactedAuditValue } from "../../shared/contracts.ts";
 
 const sensitiveKey =
   /(?:authorization|cookie|password|passwd|secret|token|api[-_]?key|credential)/i;
@@ -8,7 +8,7 @@ const environmentSecret =
 const providerToken =
   /(?:gh[pousr]_[A-Za-z0-9]{20,255}|github_pat_[A-Za-z0-9_]{20,255}|npm_[A-Za-z0-9]{20,255}|xox[baprs]-[A-Za-z0-9-]{20,255}|glpat-[A-Za-z0-9_-]{20,255}|AIza[A-Za-z0-9_-]{30,255}|ATATT3[A-Za-z0-9_-]{20,255}|sk-(?:ant-(?:api\d{2}-)?|proj-|svcacct-)?[A-Za-z0-9_-]{20,255})/g;
 const opaqueCandidate = /[A-Za-z0-9_+/=-]{24,255}/g;
-const outputKey = /(?:output|stdout|stderr)/i;
+const outputKey = /(?:output|stdout|stderr|externalContent)/i;
 
 export type RedactedValue = RedactedAuditValue | readonly RedactedValue[] | RedactedObject;
 export interface RedactedObject {
@@ -41,17 +41,24 @@ function redactString(value: string, key: string): string {
     .replace(bearerValue, "[REDACTED]")
     .replace(environmentSecret, "$1=[REDACTED]")
     .replace(providerToken, "[REDACTED]");
-  try {
-    const url = new URL(redacted);
-    if (url.username || url.password) {
-      url.username = "[REDACTED]";
-      url.password = "";
+  if (/^[a-z][a-z0-9+.-]*:\/\//iu.test(redacted)) {
+    try {
+      const url = new URL(redacted);
+      if (url.username || url.password) {
+        url.username = "[REDACTED]";
+        url.password = "";
+      }
+      for (const key of [...url.searchParams.keys()]) {
+        if (sensitiveKey.test(key)) url.searchParams.set(key, "[REDACTED]");
+      }
+      redacted = url.toString();
+    } catch {
+      redacted = redacted.replace(
+        /([?&](?:token|secret|password|api[-_]?key)=)[^&\s]+/gi,
+        "$1[REDACTED]",
+      );
     }
-    for (const key of [...url.searchParams.keys()]) {
-      if (sensitiveKey.test(key)) url.searchParams.set(key, "[REDACTED]");
-    }
-    redacted = url.toString();
-  } catch {
+  } else {
     redacted = redacted.replace(
       /([?&](?:token|secret|password|api[-_]?key)=)[^&\s]+/gi,
       "$1[REDACTED]",
@@ -67,6 +74,31 @@ function redactString(value: string, key: string): string {
 
 export function redactValue(value: unknown, key = ""): RedactedValue {
   return redactRecursive(value, key, new WeakSet<object>(), 0);
+}
+
+function redactExternalText(value: string): string {
+  const redacted = redactValue(value, "externalContent");
+  return typeof redacted === "string" ? redacted : "[REDACTED]";
+}
+
+/** Sanitizes untrusted Jira text before it is persisted or passed to a model. */
+export function redactNormalizedJiraIssue(issue: NormalizedJiraIssue): NormalizedJiraIssue {
+  return Object.freeze({
+    ...issue,
+    id: redactExternalText(issue.id),
+    key: redactExternalText(issue.key),
+    projectKey: redactExternalText(issue.projectKey),
+    summary: redactExternalText(issue.summary),
+    description: redactExternalText(issue.description),
+    issueType: redactExternalText(issue.issueType),
+    status: redactExternalText(issue.status),
+    components: Object.freeze(issue.components.map(redactExternalText)),
+    labels: Object.freeze(issue.labels.map(redactExternalText)),
+    ...(issue.assigneeAccountId
+      ? { assigneeAccountId: redactExternalText(issue.assigneeAccountId) }
+      : {}),
+    browseUrl: redactExternalText(issue.browseUrl),
+  });
 }
 
 function redactRecursive(
