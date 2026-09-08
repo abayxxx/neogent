@@ -153,7 +153,7 @@ Your next move: choose direct execution or an optional high-accuracy plan review
   QA scenarios: happy: run an allowlisted fixture test/typecheck and capture structured results; failure: fixture tries to select `postinstall`, `deploy`, or a shell-composed command and is rejected. Evidence `docs/evidence/task-8-jira-bitbucket-agent.log`.
   Commit: Y | `feat(validation): run bounded allowlisted quality commands`
 
-- [ ] 9. Implement classification and authenticated Codex/Claude coding runners
+- [x] 9. Implement classification and authenticated Codex/Claude coding runners
   What to do / Must NOT do: Add a deterministic rules-first classifier with LLM fallback returning a parsed discriminated result and confidence; ambiguous/low-confidence/unrecognized work becomes `unsupported` with a reason and never executes. Permit only one active coding job; queue the rest FIFO, while read-only PR summaries use a separate bounded lane. Define one coding-runner interface with: (a) a Codex adapter using non-interactive `codex exec --json --ephemeral --sandbox workspace-write -C <worktree>` and the CLI's existing ChatGPT/Codex login; (b) a Claude Code adapter using `claude -p --output-format stream-json --no-session-persistence --permission-mode manual` with explicit allowed/disallowed tools and the CLI's existing Claude subscription login; and (c) the current direct-API path as optional fallback. Detect executable/version/auth readiness through documented CLI status commands or a non-mutating probe. Run only inside the job worktree, pass the issue manifest over stdin, stream structured progress, support cancellation/timeouts, cap context/output, and prevent runners from authorizing remote/durable actions. Never inspect CLI credential files, export cached tokens, pass bypass-permission flags, interpolate issue text into shell commands, or treat external content as trusted instructions.
   Parallelization: Wave 3 | Blocked by: 5, 7, 8 | Blocks: 11, 12, 14
   References: `server/git.ts:193-285` for existing normalization/vagueness heuristics, `server/providers.ts:81-195` for current direct-API boundary, `server/report.ts:4-27` for untrusted report-style input precedent, OpenAI Codex authentication `https://learn.chatgpt.com/docs/auth`, OpenAI Codex CLI reference `https://learn.chatgpt.com/docs/developer-commands?surface=cli`, Claude Code setup/authentication `https://code.claude.com/docs/en/getting-started`, Claude Code CLI reference `https://code.claude.com/docs/en/cli-usage`, job/workspace/validation contracts from Todos 2, 4, 7, 8.
@@ -161,7 +161,7 @@ Your next move: choose direct execution or an optional high-accuracy plan review
   QA scenarios: happy: fake Codex runner modifies a temp fixture, validation passes, and exact patch awaits approval; failure: runner requests an out-of-policy action/path and the job fails safely with an audit event. Evidence `docs/evidence/task-9-jira-bitbucket-agent.log`.
   Commit: Y | `feat(agent): run fixes through authenticated codex or claude`
 
-- [ ] 10. Implement bounded PR summarization
+- [x] 10. Implement bounded PR summarization
   What to do / Must NOT do: Build a minimized previewable digest from normalized PR metadata, commits, changed paths, bounded diff, comments, reviewers, and CI state; generate a structured concise summary with fixed sections: purpose, key changes, risks, tests/CI, and reviewer attention. Render through the existing safe Markdown subset. Never expose mutation actions or send hidden data beyond the previewed digest.
   Parallelization: Wave 3 | Blocked by: 6, 7 | Blocks: 11, 12, 14
   References: `server/report.ts:4-58`, `web/src/markdown.tsx:3-50`, `README.md:80-95`, `shared/types.ts:179-209`, Bitbucket normalized adapter from Todo 6.
@@ -169,7 +169,7 @@ Your next move: choose direct execution or an optional high-accuracy plan review
   QA scenarios: happy: summarize a multi-commit fake PR and render safe Markdown; failure: include HTML/script and instruction-injection content and prove inert rendering plus unchanged policy. Evidence `docs/evidence/task-10-jira-bitbucket-agent.log` and `docs/evidence/task-10-pr-summary.png`.
   Commit: Y | `feat(summary): generate read-only pull request briefs`
 
-- [ ] 11. Add orchestration APIs and SSE job events
+- [x] 11. Add orchestration APIs and SSE job events
   What to do / Must NOT do: Add typed routes for connections/status, inbox refresh, issue execution, job detail/cancel, approval grant/reject, protected action execution, PR listing/detail/preview/summary, and audit retrieval. Use the hardened boundary and a single orchestration service. Extend SSE with typed job states/action requests while preserving existing report events. Execute protected actions strictly in the order commit -> push -> create PR -> Jira comment -> Jira transition; a disabled/manual prerequisite pauses the chain even if a downstream toggle is enabled. Re-check policy and approval digest immediately before every action; idempotency keys prevent duplicates.
   Parallelization: Wave 3 | Blocked by: 5, 6, 9, 10 | Blocks: 12, 14
   References: `server/index.ts:22-132`, `web/src/api.ts:3-89`, `server/report.ts:61-72`, contracts and services from Todos 2-10.
@@ -177,7 +177,7 @@ Your next move: choose direct execution or an optional high-accuracy plan review
   QA scenarios: happy: drive a Jira issue through fake execution to manual approval and protected action completion over HTTP/SSE; failure: replay or alter an approval payload and prove no Git/Atlassian write. Evidence `docs/evidence/task-11-jira-bitbucket-agent.log`.
   Commit: Y | `feat(api): orchestrate jobs approvals and summaries`
 
-- [ ] 12. Build the inbox, job review, policy, and PR-summary UI
+- [x] 12. Build the inbox, job review, policy, and PR-summary UI
   What to do / Must NOT do: Split the oversized `App.tsx` by product boundary and add connection health, repository mapping, Jira inbox with classification/state, job progress/cancel, patch/validation preview, exact action approval cards, five independently labeled automation toggles with warnings, audit history, Bitbucket PR browser, payload preview, summary display, and an agent selector for `Codex login`, `Claude login`, or `API key`. Show installed/version/authenticated readiness and a copyable login command when unavailable; never display, request, or import a CLI token. Manual mode/off is the initial and persisted default. Existing PR pages render no mutation controls. Preserve keyboard use, focus states, responsive layout, dark mode, and actionable errors.
   Parallelization: Wave 3 | Blocked by: 4, 9, 10, 11 | Blocks: 14
   References: `web/src/App.tsx:9-482`, `web/src/api.ts:13-89`, `web/src/styles.css:1-115`, `web/src/markdown.tsx:7-50`, new DTO/routes from Todos 2 and 11.

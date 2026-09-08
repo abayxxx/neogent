@@ -1,0 +1,18 @@
+Phase 2 Todo 12 — agent workspace UI
+Date: 2026-09-08
+
+Implemented:
+- Connection/readiness status, backend selector, mappings, Jira inbox, live job state via SSE with polling
+  fallback, cancellation, exact action approval/rejection, audit history, and five default-off toggles.
+- Capped/redacted patch preview and validation output appear before commit approval.
+- Read-only Bitbucket PR browser, exact model-payload preview, and safe structured summary rendering.
+- Responsive desktop/mobile layout, dark mode, focus/keyboard support, and actionable errors.
+
+Verification:
+- Production-build Playwright: 3/3 tests passed.
+- E2E proves all automation toggles default off, patch/validation review is visible, PR pages have no
+  mutation controls, injected script content stays inert, and no secret value appears in DOM/network data.
+- Screenshots: task-12-agent-workspace-desktop.png, task-12-agent-workspace-mobile.png,
+  task-12-agent-workspace-dark.png (all under docs/evidence/).
+- Combined final gates: lint/typecheck/build/security passed; 284 unit, 138 integration, 422 coverage tests.
+- Final independent combined code/security review: PASS; no remaining High/Critical blocker.

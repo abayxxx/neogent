@@ -1,4 +1,16 @@
-import type { Config, Identity, RepoReport, RepoScan } from "../../shared/types.ts";
+import type {
+  ActionApproval,
+  AgentBackend,
+  AuditEvent,
+  Identity,
+  NormalizedBitbucketPullRequest,
+  NormalizedJiraIssue,
+  PersistedConfig,
+  RedactedConnectionStatus,
+  RedactedJobDto,
+  RepoReport,
+  RepoScan,
+} from "../../shared/types.ts";
 
 async function post<T>(url: string, payload: unknown): Promise<T> {
   const response = await fetch(url, {
@@ -16,7 +28,7 @@ async function post<T>(url: string, payload: unknown): Promise<T> {
 }
 
 export interface AppState {
-  config: Config;
+  config: PersistedConfig;
   suggestedRoots: string[];
   hasApiKey: boolean;
   apiKeyEnv: string;
@@ -34,9 +46,9 @@ export const api = {
     return state;
   },
 
-  saveConfig: (config: Partial<Config>) => post<Config>("/api/config", config),
+  saveConfig: (config: Partial<PersistedConfig>) => post<PersistedConfig>("/api/config", config),
 
-  models: (draft: Partial<Config>) => post<{ models: string[] }>("/api/models", draft),
+  models: (draft: Partial<PersistedConfig>) => post<{ models: string[] }>("/api/models", draft),
 
   identities: (roots: string[], scanDepth: number) =>
     post<{ repos: { path: string; name: string }[]; identities: Identity[] }>("/api/identities", {
@@ -52,7 +64,84 @@ export const api = {
       since,
       until,
     }),
+
+  connections: async () =>
+    (
+      (await (await fetch("/api/connections/status")).json()) as {
+        connections: RedactedConnectionStatus;
+      }
+    ).connections,
+  refreshInbox: () => post<{ issues: NormalizedJiraIssue[] }>("/api/jira/inbox/refresh", {}),
+  executeIssue: (issueKey: string) =>
+    post<{ job: RedactedJobDto }>("/api/jobs/execute", { issueKey }),
+  job: async (jobId: string) =>
+    (
+      (await (await fetch(`/api/jobs/${encodeURIComponent(jobId)}`)).json()) as {
+        job: RedactedJobDto;
+      }
+    ).job,
+  cancelJob: (jobId: string) =>
+    post<{ job: RedactedJobDto }>(`/api/jobs/${encodeURIComponent(jobId)}/cancel`, {}),
+  decideApproval: (approvalId: string, decision: "approve" | "reject") =>
+    post<{ approval: ActionApproval; job: RedactedJobDto }>(
+      `/api/approvals/${encodeURIComponent(approvalId)}/decision`,
+      { decision },
+    ),
+  executeAction: (jobId: string, approval: ActionApproval) =>
+    post<{ job: RedactedJobDto; action: unknown }>(
+      `/api/jobs/${encodeURIComponent(jobId)}/actions`,
+      {
+        approvalId: approval.id,
+        action: approval.action,
+        target: approval.target,
+        payload: approval.payload,
+        worktreeHead: approval.worktreeHead,
+      },
+    ),
+  pullRequests: async (repository: string) =>
+    (
+      (await (
+        await fetch(`/api/pull-requests?repository=${encodeURIComponent(repository)}&state=OPEN`)
+      ).json()) as { pullRequests: NormalizedBitbucketPullRequest[] }
+    ).pullRequests,
+  pullRequestDigest: (repository: string, pullRequestId: number) =>
+    post<{
+      digest: { preview: string; modelInput: string; byteLength: number; truncated: boolean };
+    }>("/api/pull-requests/digest", { repository, pullRequestId }),
+  pullRequestSummary: (repository: string, pullRequestId: number) =>
+    post<{ summary: { markdown: string } }>("/api/pull-requests/summary", {
+      repository,
+      pullRequestId,
+    }),
+  audit: async () =>
+    ((await (await fetch("/api/audit?limit=100")).json()) as { events: AuditEvent[] }).events,
+  jobEvents: (onJob: (job: RedactedJobDto) => void, onError: () => void): (() => void) => {
+    const source = new EventSource("/api/events");
+    const receive = (event: Event) => {
+      try {
+        const envelope = JSON.parse((event as MessageEvent<string>).data) as {
+          data?: RedactedJobDto | { job?: RedactedJobDto };
+        };
+        const candidate =
+          envelope.data && "job" in envelope.data ? envelope.data.job : envelope.data;
+        if (candidate && "id" in candidate) onJob(candidate);
+      } catch {
+        onError();
+      }
+    };
+    for (const type of ["job_updated", "approval_updated", "action_updated"]) {
+      source.addEventListener(type, receive);
+    }
+    source.addEventListener("error", onError);
+    return () => source.close();
+  },
 };
+
+export function backendDraft(kind: AgentBackend["kind"]): AgentBackend {
+  if (kind === "codex-cli") return { kind, executable: "codex" };
+  if (kind === "claude-code") return { kind, executable: "claude" };
+  return { kind, provider: "anthropic" };
+}
 
 type StreamEvents = {
   onProgress: (repo: string | null) => void;

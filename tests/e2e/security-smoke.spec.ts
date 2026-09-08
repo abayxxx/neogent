@@ -21,6 +21,7 @@ test.beforeAll(async () => {
     }),
   );
   process.env.NEOGENT_CONFIG_PATH = configPath;
+  process.env.NEOGENT_STATE_DIR = path.join(stateRoot, "state");
   process.env.NEOGENT_NO_LISTEN = "1";
   process.env.NEOGENT_SKIP_ENV_FILE = "1";
   process.env.NODE_ENV = "production";
@@ -33,9 +34,11 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
-  await new Promise<void>((resolve, reject) =>
-    server.close((error) => (error ? reject(error) : resolve())),
-  );
+  if (server) {
+    await new Promise<void>((resolve, reject) =>
+      server.close((error) => (error ? reject(error) : resolve())),
+    );
+  }
   await rm(stateRoot, { recursive: true, force: true });
 });
 

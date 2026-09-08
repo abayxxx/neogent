@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { type Config, type Identity, PROVIDER_PRESETS, type RepoScan } from "../../shared/types.ts";
 import { type AppState, api, streamReport } from "./api.ts";
+import { AutomationWorkspace } from "./automation/AutomationWorkspace.tsx";
 import { presets, type Range } from "./dates.ts";
 import { Markdown } from "./markdown.tsx";
 
 export function App() {
   const [state, setState] = useState<AppState | null>(null);
   const [setupOpen, setSetupOpen] = useState(false);
+  const [workspace, setWorkspace] = useState<"reports" | "automation">("reports");
 
   const refresh = useCallback(async () => {
     const next = await api.state();
@@ -27,9 +29,31 @@ export function App() {
           <h1>neogent</h1>
           <p className="sub">Weekly report from your own commits</p>
         </div>
-        <button type="button" className="ghost" onClick={() => setSetupOpen((open) => !open)}>
-          {setupOpen ? "Close settings" : "Settings"}
-        </button>
+        <div className="actions top-actions">
+          <button
+            type="button"
+            className={workspace === "reports" ? "chip active" : "chip"}
+            onClick={() => {
+              setWorkspace("reports");
+              setSetupOpen(false);
+            }}
+          >
+            Reports
+          </button>
+          <button
+            type="button"
+            className={workspace === "automation" ? "chip active" : "chip"}
+            onClick={() => {
+              setWorkspace("automation");
+              setSetupOpen(false);
+            }}
+          >
+            Agent workspace
+          </button>
+          <button type="button" className="ghost" onClick={() => setSetupOpen((open) => !open)}>
+            {setupOpen ? "Close settings" : "Settings"}
+          </button>
+        </div>
       </header>
 
       {!state.hasApiKey && (
@@ -44,6 +68,8 @@ export function App() {
 
       {setupOpen ? (
         <Setup state={state} onSaved={refresh} />
+      ) : workspace === "automation" ? (
+        <AutomationWorkspace config={state.config} onConfigSaved={refresh} />
       ) : (
         <Report config={state.config} hasApiKey={state.hasApiKey} />
       )}

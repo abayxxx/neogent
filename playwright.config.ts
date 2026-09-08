@@ -1,4 +1,6 @@
 import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { defineConfig } from "@playwright/test";
 
 const hostname = "127.0.0.1";
@@ -46,6 +48,7 @@ export default defineConfig({
     command: "npm run build && npm start",
     env: {
       NODE_ENV: "production",
+      NEOGENT_STATE_DIR: path.join(tmpdir(), `neogent-e2e-state-${port}`),
       PORT: String(port),
     },
     reuseExistingServer: !process.env.CI,

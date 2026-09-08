@@ -1,0 +1,20 @@
+Phase 2 Todo 9 — classification and authenticated coding runners
+Date: 2026-09-08
+
+Implemented:
+- Rules-first bug/feature/maintenance/unsupported classification with bounded schema-parsed model fallback.
+- One FIFO coding lane and an independent read-only summary lane.
+- Codex, Claude Code, and direct-API backends with readiness checks, structured bounded output,
+  cancellation/timeouts, minimal environments, exact-worktree enforcement, and remote-action denial.
+- Direct API uses bounded structured file operations only; sensitive paths/content are excluded and
+  writes cannot escape through traversal or symlinks.
+- Jira text is redacted before persistence, browser/SSE return, classification, or model execution.
+- Runner Git boundary detects unauthorized commits and preserves filesystem changes for recovery.
+
+Verification:
+- Unit suite: 284 passed.
+- Integration suite: 138 passed, including real fake CLI processes and process-tree termination.
+- Full coverage: 422 passed; overall 95.74% statements, 87.75% branches, 98.84% functions.
+- Agent modules: 95.15% statements and 88.23% branches; classifier: 91.66% / 87.71%.
+- Lint, typecheck, build, secret scan, dependency audit, and diff check passed.
+- Final independent combined code/security review: PASS; no remaining High/Critical blocker.
