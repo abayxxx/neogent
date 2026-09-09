@@ -28,8 +28,10 @@ import {
   createCreatePullRequestBinding,
   createPushBinding,
 } from "../integrations/bitbucket-actions.ts";
-import { createBranchProofVerifier } from "../integrations/bitbucket-branch-proof.ts";
-import { createRestrictedGitPushRunner } from "../integrations/bitbucket-git-push.ts";
+import {
+  createBranchProofVerifier,
+  createLocalBranchInspectionRunner,
+} from "../integrations/bitbucket-branch-proof.ts";
 import { createBitbucketReadonlyClient } from "../integrations/bitbucket-readonly.ts";
 import {
   createJiraClient,
@@ -37,8 +39,14 @@ import {
   jiraTransitionBinding,
   resolveJiraApiTokenCredential,
 } from "../integrations/jira.ts";
-import { type ApprovalBinding, canonicalApprovalDigest, type JsonValue } from "../jobs/approval.ts";
 import {
+  type ApprovalBinding,
+  ApprovalMismatchError,
+  canonicalApprovalDigest,
+  type JsonValue,
+} from "../jobs/approval.ts";
+import {
+  ApprovalReplayError,
   JobStore,
   type JobStoreSnapshot,
   RevisionConflictError,
@@ -46,6 +54,7 @@ import {
 } from "../jobs/job-store.ts";
 import { capUtf8Output, redactNormalizedJiraIssue, redactValue } from "../jobs/redaction.ts";
 import { hasCredentials, resolveProvider, streamCompletion } from "../providers.ts";
+import { scanPatchForSecrets } from "../security/secret-scan.ts";
 import {
   createPullRequestDigest,
   type PullRequestSummarySections,
@@ -368,6 +377,11 @@ export class DefaultOrchestrationApi implements OrchestrationApi {
             "The completed action was recorded, but the next action requires operator review.",
         });
       }
+    } catch (error) {
+      if (error instanceof ApprovalMismatchError || error instanceof ApprovalReplayError) {
+        throw new HttpError(409, error.message);
+      }
+      throw error;
     } finally {
       if (this.#controllers[jobId] === controller) this.#removeController(jobId);
     }
@@ -678,25 +692,38 @@ export class DefaultOrchestrationApi implements OrchestrationApi {
       const artifact = await resumeIssueWorkspace(request);
       const validations: ValidationCommandResult[] = [];
       if (process.status === "succeeded" && (artifact.status || artifact.diff)) {
-        const validation = new ValidationRunner({
-          concurrency: 1,
-          timeoutMs: 5 * 60_000,
-          outputBytes: 64 * 1_024,
+        const secretScanStartedAt = Date.now();
+        const secretScan = scanPatchForSecrets(artifact.diff);
+        validations.push({
+          name: "secret_scan",
+          status: secretScan.passed ? "passed" : "failed",
+          exitCode: secretScan.passed ? 0 : 1,
+          output: secretScan.passed
+            ? "Generated patch secret scan passed."
+            : `Generated patch secret scan blocked ${secretScan.findingCount} potential credential pattern(s).`,
+          durationMs: Math.max(0, Date.now() - secretScanStartedAt),
         });
-        const manifest = await validation.snapshot(artifact.worktreePath);
-        for (const name of ["test", "typecheck", "lint", "build"] as const) {
-          if (!manifest.commands[name]) continue;
-          validations.push(
-            validationDto(
-              await validation.run({
-                cwd: artifact.worktreePath,
-                worktree: artifact.worktreePath,
-                manifest,
-                name,
-                signal,
-              }).result,
-            ),
-          );
+        if (secretScan.passed) {
+          const validation = new ValidationRunner({
+            concurrency: 1,
+            timeoutMs: 5 * 60_000,
+            outputBytes: 64 * 1_024,
+          });
+          const manifest = await validation.snapshot(artifact.worktreePath);
+          for (const name of ["test", "typecheck", "lint", "build"] as const) {
+            if (!manifest.commands[name]) continue;
+            validations.push(
+              validationDto(
+                await validation.run({
+                  cwd: artifact.worktreePath,
+                  worktree: artifact.worktreePath,
+                  manifest,
+                  name,
+                  signal,
+                }).result,
+              ),
+            );
+          }
         }
       }
       const validationFailed = validations.some((result) => result.status !== "passed");
@@ -721,6 +748,7 @@ export class DefaultOrchestrationApi implements OrchestrationApi {
           patchTruncated: patchPreview.truncated,
           summary: process.events.at(-1)?.message ?? `Coding runner finished with ${status}.`,
           validations,
+          recovery: workspace.recovery,
         },
         snapshot.revision,
         new Date().toISOString(),
@@ -787,7 +815,7 @@ export class DefaultOrchestrationApi implements OrchestrationApi {
           sourceBranch: branch,
         };
       },
-      git: createRestrictedGitPushRunner(),
+      git: createLocalBranchInspectionRunner(),
     });
   }
 

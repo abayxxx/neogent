@@ -1,0 +1,96 @@
+{
+  "schema": "neogent.release-evidence.v1",
+  "externalRequests": [
+    {
+      "method": "POST",
+      "origin": "https://release-test.atlassian.net",
+      "pathname": "/rest/api/3/search/jql"
+    },
+    {
+      "method": "GET",
+      "origin": "https://api.bitbucket.org",
+      "pathname": "/2.0/repositories/team/app/pullrequests"
+    },
+    {
+      "method": "GET",
+      "origin": "https://api.bitbucket.org",
+      "pathname": "/2.0/repositories/team/app/pullrequests/7"
+    },
+    {
+      "method": "GET",
+      "origin": "https://api.bitbucket.org",
+      "pathname": "/2.0/repositories/team/app/pullrequests/7/commits"
+    },
+    {
+      "method": "GET",
+      "origin": "https://api.bitbucket.org",
+      "pathname": "/2.0/repositories/team/app/pullrequests/7/comments"
+    },
+    {
+      "method": "GET",
+      "origin": "https://api.bitbucket.org",
+      "pathname": "/2.0/repositories/team/app/pullrequests/7/diffstat"
+    },
+    {
+      "method": "GET",
+      "origin": "https://api.bitbucket.org",
+      "pathname": "/2.0/repositories/team/app/pullrequests/7/diff"
+    },
+    {
+      "method": "GET",
+      "origin": "https://api.bitbucket.org",
+      "pathname": "/2.0/repositories/team/app/commit/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/statuses"
+    },
+    {
+      "method": "GET",
+      "origin": "https://api.bitbucket.org",
+      "pathname": "/2.0/repositories/team/app/pullrequests/7"
+    },
+    {
+      "method": "GET",
+      "origin": "https://api.bitbucket.org",
+      "pathname": "/2.0/repositories/team/app/pullrequests/7/commits"
+    },
+    {
+      "method": "GET",
+      "origin": "https://api.bitbucket.org",
+      "pathname": "/2.0/repositories/team/app/pullrequests/7/comments"
+    },
+    {
+      "method": "GET",
+      "origin": "https://api.bitbucket.org",
+      "pathname": "/2.0/repositories/team/app/pullrequests/7/diffstat"
+    },
+    {
+      "method": "GET",
+      "origin": "https://api.bitbucket.org",
+      "pathname": "/2.0/repositories/team/app/pullrequests/7/diff"
+    },
+    {
+      "method": "GET",
+      "origin": "https://api.bitbucket.org",
+      "pathname": "/2.0/repositories/team/app/commit/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/statuses"
+    },
+    {
+      "method": "POST",
+      "origin": "https://api.openai.com",
+      "pathname": "/v1/chat/completions"
+    },
+    {
+      "method": "POST",
+      "origin": "https://release-test.atlassian.net",
+      "pathname": "/rest/api/3/search/jql"
+    }
+  ],
+  "bitbucketMutationCount": 0,
+  "completedCommitActions": 3,
+  "uniqueCommitIdempotencyKeys": 3,
+  "approvalReplayRejected": true,
+  "staleAlteredApprovalRejected": true,
+  "summaryPreviewSha256": "ace9873b1664486f7d9673e30eeac0cb89b0ebdce0d44078c6fdb72b23669274",
+  "modelInputSha256": "ace9873b1664486f7d9673e30eeac0cb89b0ebdce0d44078c6fdb72b23669274",
+  "auditEventCount": 42,
+  "activeCheckoutSha256Before": "41e2f67ee82194aec9b883889b12a6e8b69d91024fb649ba72e7c6c19e418225",
+  "activeCheckoutSha256After": "41e2f67ee82194aec9b883889b12a6e8b69d91024fb649ba72e7c6c19e418225",
+  "restartRecoveredWaitingJob": true
+}

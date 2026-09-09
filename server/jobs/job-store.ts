@@ -27,6 +27,7 @@ import {
   normalizedJiraIssueSchema,
   RUNNER_RESULT_STATUSES,
   validationCommandResultSchema,
+  workspaceRecoveryInstructionsSchema,
 } from "../../shared/contracts.ts";
 import {
   type ApprovalBinding,
@@ -70,6 +71,7 @@ const storedJobSchema = z
         patchTruncated: z.boolean().optional(),
         summary: z.string().max(DEFAULT_MAX_OUTPUT_BYTES),
         validations: z.array(validationCommandResultSchema).max(16),
+        recovery: workspaceRecoveryInstructionsSchema.optional(),
       })
       .strict()
       .optional(),

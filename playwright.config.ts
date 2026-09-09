@@ -1,3 +1,4 @@
+import { mkdir, mkdtemp, realpath } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -36,9 +37,16 @@ const port =
     : await allocateEphemeralPort();
 process.env.NEOGENT_E2E_PORT = String(port);
 const baseURL = `http://${hostname}:${port}`;
+const isolatedRoot = await mkdtemp(
+  path.join(await realpath(tmpdir()), "neogent-playwright-release-"),
+);
+const isolatedHome = path.join(isolatedRoot, "home");
+await mkdir(isolatedHome, { mode: 0o700 });
+process.env.NEOGENT_E2E_ISOLATED_ROOT = isolatedRoot;
 
 export default defineConfig({
   testDir: "./tests/e2e",
+  globalTeardown: "./tests/e2e/global-teardown.ts",
   timeout: 30_000,
   use: {
     baseURL,
@@ -47,8 +55,11 @@ export default defineConfig({
   webServer: {
     command: "npm run build && npm start",
     env: {
+      HOME: isolatedHome,
       NODE_ENV: "production",
-      NEOGENT_STATE_DIR: path.join(tmpdir(), `neogent-e2e-state-${port}`),
+      NEOGENT_CONFIG_PATH: path.join(isolatedRoot, "neogent.config.json"),
+      NEOGENT_SKIP_ENV_FILE: "1",
+      NEOGENT_STATE_DIR: path.join(isolatedRoot, "state"),
       PORT: String(port),
     },
     reuseExistingServer: !process.env.CI,

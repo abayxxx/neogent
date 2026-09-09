@@ -1,6 +1,7 @@
 import { realpath } from "node:fs/promises";
 import path from "node:path";
 import type { JobState } from "../../shared/contracts.ts";
+import { runGit } from "../workspaces/git-process.ts";
 
 const safeSegmentPattern = /^[A-Za-z0-9._-]+$/;
 const safeBranchPattern = /^(?!-)(?!.*(?:\.\.|@\{|[~^:?*[\\]))[A-Za-z0-9][A-Za-z0-9._/-]{0,254}$/;
@@ -50,6 +51,22 @@ export interface BranchProofVerifier {
 export interface BranchProofVerifierOptions {
   readonly load: (jobId: string) => Promise<BranchDispatchRecord | undefined>;
   readonly git: BranchProofGit;
+}
+
+/**
+ * Runs local, non-network Git inspection without redacting values before validation. The returned
+ * paths and refs stay inside the proof verifier and are never exposed as command output.
+ */
+export function createLocalBranchInspectionRunner(): BranchProofGit {
+  return Object.freeze({
+    async run(_program: "git", args: readonly string[], options: { readonly cwd: string }) {
+      try {
+        return { exitCode: 0, stdout: await runGit(options.cwd, args), stderr: "" };
+      } catch {
+        return { exitCode: 1, stdout: "", stderr: "" };
+      }
+    },
+  });
 }
 
 export class BranchProofVerificationError extends Error {

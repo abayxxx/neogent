@@ -43,6 +43,7 @@ export default defineConfig({
         "server/actions/git-commit.ts",
         "server/providers.ts",
         "server/request-schemas.ts",
+        "server/security/**/*.ts",
         "server/summaries/**/*.ts",
         "server/validation/**/*.ts",
         "server/workspaces/**/*.ts",

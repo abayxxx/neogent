@@ -31,6 +31,7 @@ export type {
   RedactedJobDto,
   RepositoryMapping,
   RunnerResultStatus,
+  WorkspaceRecoveryInstructions,
 } from "./contracts.ts";
 
 export interface ProviderPreset {

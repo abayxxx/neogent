@@ -158,6 +158,13 @@ export interface AgentExecutionRecord {
   readonly patchTruncated?: boolean;
   readonly summary: string;
   readonly validations: readonly ValidationCommandResult[];
+  readonly recovery?: WorkspaceRecoveryInstructions;
+}
+
+export interface WorkspaceRecoveryInstructions {
+  readonly removeWorktree: readonly ["git", "worktree", "remove", string];
+  readonly deleteBranch: readonly ["git", "branch", "-d", string];
+  readonly note: string;
 }
 
 export const ACTION_EXECUTION_STATUSES = ["executing", "completed", "failed", "uncertain"] as const;
@@ -535,7 +542,13 @@ export interface WorkspaceStatus {
   readonly state: "created" | "ready" | "cancelled" | "failed";
 }
 
-export const VALIDATION_COMMAND_NAMES = ["test", "typecheck", "lint", "build"] as const;
+export const VALIDATION_COMMAND_NAMES = [
+  "secret_scan",
+  "test",
+  "typecheck",
+  "lint",
+  "build",
+] as const;
 export type ValidationCommandName = (typeof VALIDATION_COMMAND_NAMES)[number];
 export type ValidationCommandStatus =
   | "passed"
@@ -661,5 +674,17 @@ export const validationCommandResultSchema = z
     output: z.string().max(256 * 1024),
     durationMs: z.number().finite().nonnegative(),
     truncated: z.boolean().optional(),
+  })
+  .strict();
+export const workspaceRecoveryInstructionsSchema = z
+  .object({
+    removeWorktree: z.tuple([
+      z.literal("git"),
+      z.literal("worktree"),
+      z.literal("remove"),
+      nonEmptyString,
+    ]),
+    deleteBranch: z.tuple([z.literal("git"), z.literal("branch"), z.literal("-d"), nonEmptyString]),
+    note: nonEmptyString.max(4_096),
   })
   .strict();

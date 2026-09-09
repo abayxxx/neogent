@@ -57,6 +57,11 @@ test("agent workspace keeps automation manual and existing pull requests read-on
           durationMs: 120,
         },
       ],
+      recovery: {
+        removeWorktree: ["git", "worktree", "remove", "/tmp/neogent worktree;touch marker"],
+        deleteBranch: ["git", "branch", "-d", "neogent/app-1"],
+        note: "Inspect the preserved patch before manual cleanup.",
+      },
     },
     completedActions: [],
     pendingApproval: {
@@ -75,10 +80,14 @@ test("agent workspace keeps automation manual and existing pull requests read-on
     updatedAt: "2026-09-07T00:00:00.000Z",
   };
   const mutations: string[] = [];
+  let jiraReads = 0;
+  let pullRequestReads = 0;
   await page.route("**/api/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
     if (request.method() === "POST") mutations.push(url.pathname);
+    if (url.pathname === "/api/jira/inbox/refresh") jiraReads += 1;
+    if (url.pathname === "/api/pull-requests") pullRequestReads += 1;
     const body =
       url.pathname === "/api/state"
         ? {
@@ -170,6 +179,7 @@ test("agent workspace keeps automation manual and existing pull requests read-on
     });
   });
 
+  await page.clock.install();
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "neogent" })).toBeVisible();
   await page.getByRole("button", { name: "Agent workspace" }).click();
@@ -192,6 +202,14 @@ test("agent workspace keeps automation manual and existing pull requests read-on
   await expect(page.getByText("+return parsed;", { exact: false })).toBeVisible();
   await page.getByText("test: passed").click();
   await expect(page.getByText("12 tests passed")).toBeVisible();
+  await expect(page.getByText("Recovery and cleanup", { exact: true })).toBeVisible();
+  await page.getByText("Recovery and cleanup", { exact: true }).click();
+  await expect(page.getByRole("button", { name: "Copy cleanup commands" })).toBeVisible();
+  await expect(
+    page.getByText("'git' 'worktree' 'remove' '/tmp/neogent worktree;touch marker'", {
+      exact: false,
+    }),
+  ).toBeVisible();
 
   await page.getByLabel("Bitbucket repository slug").fill("repo");
   await page.getByRole("button", { name: "Load pull requests" }).click();
@@ -206,6 +224,12 @@ test("agent workspace keeps automation manual and existing pull requests read-on
   ).toHaveCount(0);
   expect(mutations).not.toContain("/api/pull-requests/repo/7/merge");
   await expect(page.locator("body")).not.toContainText("CLI_SECRET_SENTINEL");
+
+  const jiraReadsBeforePoll = jiraReads;
+  const pullRequestReadsBeforePoll = pullRequestReads;
+  await page.clock.fastForward(60_000);
+  await expect.poll(() => jiraReads).toBeGreaterThan(jiraReadsBeforePoll);
+  await expect.poll(() => pullRequestReads).toBeGreaterThan(pullRequestReadsBeforePoll);
 
   await page.screenshot({
     path: "docs/evidence/task-10-pr-summary.png",

@@ -25,9 +25,14 @@ const toggles: readonly [keyof AutomationPolicy, string][] = [
   ["autoCommentJira", "Comment on Jira"],
   ["autoTransitionJira", "Transition Jira issue"],
 ];
+const EXTERNAL_POLL_INTERVAL_MS = 60_000;
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : "The operation failed.";
+}
+
+function shellQuote(argument: string): string {
+  return `'${argument.replaceAll("'", `'\\''`)}'`;
 }
 
 export function AutomationWorkspace({ config, onConfigSaved }: Props) {
@@ -82,17 +87,30 @@ export function AutomationWorkspace({ config, onConfigSaved }: Props) {
     };
   }, [activeJobId]);
 
-  async function refreshInbox() {
-    setBusy(true);
+  const loadInbox = useCallback(async (showBusy: boolean) => {
+    if (showBusy) setBusy(true);
     setError("");
     try {
       setIssues((await api.refreshInbox()).issues);
     } catch (cause) {
       setError(message(cause));
     } finally {
-      setBusy(false);
+      if (showBusy) setBusy(false);
     }
-  }
+  }, []);
+
+  useEffect(() => {
+    if (!connections?.jira.authenticated) return;
+    let inFlight = false;
+    const poll = window.setInterval(() => {
+      if (inFlight || document.visibilityState !== "visible") return;
+      inFlight = true;
+      void loadInbox(false).finally(() => {
+        inFlight = false;
+      });
+    }, EXTERNAL_POLL_INTERVAL_MS);
+    return () => window.clearInterval(poll);
+  }, [connections?.jira.authenticated, loadInbox]);
 
   async function executeIssue(issueKey: string) {
     setBusy(true);
@@ -135,12 +153,13 @@ export function AutomationWorkspace({ config, onConfigSaved }: Props) {
             <button
               type="button"
               className="primary compact"
-              onClick={refreshInbox}
+              onClick={() => void loadInbox(true)}
               disabled={busy}
             >
               Refresh inbox
             </button>
           </div>
+          <p className="hint">Auto-refreshes every 60 seconds while this tab is visible.</p>
           {issues.length === 0 ? (
             <p className="placeholder small">No issues loaded.</p>
           ) : (
@@ -355,6 +374,11 @@ function JobReview({
   readonly onChanged: (job: RedactedJobDto) => void;
 }) {
   const [error, setError] = useState("");
+  const recoveryCommands = job.execution?.recovery
+    ? [job.execution.recovery.removeWorktree, job.execution.recovery.deleteBranch]
+        .map((command) => command.map(shellQuote).join(" "))
+        .join("\n")
+    : "";
   async function cancel() {
     try {
       onChanged((await api.cancelJob(job.id)).job);
@@ -411,6 +435,23 @@ function JobReview({
               </li>
             ))}
           </ul>
+          {job.execution.recovery && (
+            <details>
+              <summary>Recovery and cleanup</summary>
+              <p>{job.execution.recovery.note}</p>
+              <pre>{recoveryCommands}</pre>
+              <button
+                type="button"
+                onClick={() =>
+                  void navigator.clipboard
+                    .writeText(recoveryCommands)
+                    .catch(() => setError("Copy failed. Select the commands above manually."))
+                }
+              >
+                Copy cleanup commands
+              </button>
+            </details>
+          )}
         </>
       )}
       {job.pendingApproval && (
@@ -470,13 +511,28 @@ function PullRequestBrowser() {
   const [digest, setDigest] = useState("");
   const [summary, setSummary] = useState("");
   const [error, setError] = useState("");
-  async function load() {
-    try {
-      setPullRequests(await api.pullRequests(repository));
-    } catch (cause) {
-      setError(message(cause));
-    }
-  }
+  const load = useCallback(
+    async (showError = true) => {
+      try {
+        setPullRequests(await api.pullRequests(repository));
+      } catch (cause) {
+        if (showError) setError(message(cause));
+      }
+    },
+    [repository],
+  );
+  useEffect(() => {
+    if (!repository) return;
+    let inFlight = false;
+    const poll = window.setInterval(() => {
+      if (inFlight || document.visibilityState !== "visible") return;
+      inFlight = true;
+      void load(false).finally(() => {
+        inFlight = false;
+      });
+    }, EXTERNAL_POLL_INTERVAL_MS);
+    return () => window.clearInterval(poll);
+  }, [load, repository]);
   async function preview(id: number) {
     try {
       setDigest((await api.pullRequestDigest(repository, id)).digest.preview);
@@ -502,10 +558,11 @@ function PullRequestBrowser() {
           onChange={(event) => setRepository(event.target.value)}
           placeholder="repository-slug"
         />
-        <button type="button" onClick={load} disabled={!repository}>
+        <button type="button" onClick={() => void load()} disabled={!repository}>
           Load pull requests
         </button>
       </div>
+      <p className="hint">Auto-refreshes every 60 seconds while this tab is visible.</p>
       <ul className="work-list">
         {pullRequests.map((pullRequest) => (
           <li key={pullRequest.id}>

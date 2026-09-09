@@ -390,6 +390,7 @@ setInterval(() => {}, 1000);
       const pid = Number(await readFile(path.join(worktree, "descendant.pid"), "utf8"));
       expect(() => process.kill(pid, 0)).toThrow();
     },
+    60_000,
   );
 });
 

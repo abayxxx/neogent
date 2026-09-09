@@ -14,9 +14,9 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit && tsc -p tsconfig.type-tests.json --noEmit",
     "lint": "biome check .",
     "test": "vitest run --project unit",
-    "test:integration": "vitest run --project integration",
+    "test:integration": "vitest run --project integration --maxWorkers=1",
     "test:e2e": "playwright test",
-    "coverage": "vitest run --coverage",
+    "coverage": "vitest run --coverage --maxWorkers=1",
     "security:secrets": "node scripts/scan-secrets.mjs",
     "security:audit": "npm audit --omit=dev --audit-level=high",
     "security": "npm run security:secrets && npm run security:audit"

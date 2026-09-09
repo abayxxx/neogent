@@ -1,0 +1,64 @@
+Task 14 release evidence
+Date: 2026-09-09 (Asia/Jakarta)
+
+Isolation and safety
+- The narrative browser test creates its repository with mkdtemp beneath the canonical macOS
+  temporary directory using the prefix neogent-release-e2e-.
+- Cleanup resolves both the temporary directory and fixture parent, checks the exact prefix, and
+  refuses removal unless both checks pass. The real branch-proof integration fixture uses the same
+  guard with prefix neogent-proof-real-.
+- The active checkout fingerprint is captured before execution and compared after all three jobs.
+- Jira, Bitbucket, OpenAI, and Codex boundaries are fakes; no real account or remote write is used.
+- Test process environment values and global fetch are restored in finally blocks.
+- Fixture Git disables system/global configuration, hooks, signing, credential helpers, interactive
+  prompts, and external protocols. The restarted child blocks every outbound fetch.
+- The shared Playwright server uses an isolated HOME/config/state root, skips project `.env`, and
+  removes only its canonical prefixed temporary root through the same guard.
+
+TDD observations
+- RED: the first narrative fixture lacked package.json, so validation correctly rejected the job.
+  Minimal tracked fixture metadata was added.
+- RED: a real post-commit proof exposed premature redaction of internal temporary paths. Local Git
+  inspection now keeps values private inside the verifier and only returns a proof after validation.
+- RED under the full parallel browser suite: a UI assertion raced a slower Git action. The test now
+  waits for the exact POST /actions response before asserting the next pending action.
+- RED review: polling, generated-patch secret scan, browser-visible recovery instructions, and full
+  test-process isolation were incomplete. Each boundary was added with targeted regression tests.
+- RED in the full parallel integration gate: host contention starved the 1-second process-tree
+  timeout probe until Vitest's 60-second limit. Integration files now run serially; the unchanged
+  timeout probe completes in about 1.1 seconds and the full 139-test integration suite passes.
+
+Narrative QA
+- Production build booted on ephemeral ports.
+- APP-1 completed the manual-default commit flow; replay of the captured approval action failed.
+- APP-2 auto-committed only after the commit toggle was enabled, then paused at manual push.
+- APP-3 waited for manual commit, survived a server restart, and completed after exact approval.
+- Existing Bitbucket PR data was loaded, previewed, and summarized; preview SHA-256 equals model
+  input SHA-256, malicious HTML remained inert, and no PR mutation control or Bitbucket write ran.
+- Jira and the selected PR repository poll at a fixed 60-second interval only while the tab is
+  visible, with overlapping requests coalesced.
+- A credential-shaped generated patch becomes validation_failed before approval; finding values
+  are never stored or displayed. Recovery commands are visible/copyable but never auto-executed.
+- 3 completed commit actions had 3 distinct idempotency keys.
+- Active checkout SHA-256 before and after remained identical.
+- Both consumed replay and an altered exact-action payload were rejected.
+
+Artifacts
+- docs/evidence/task-14-manual-flow.png
+- docs/evidence/task-14-pr-summary.png
+- docs/evidence/task-14-network-audit.json (method/origin/path and hashes/counts only; no bodies)
+
+Verified commands (pre-review candidate)
+- npm run lint: PASS, 141 files
+- npm run typecheck: PASS
+- npm test: PASS, 36 files / 292 tests
+- npm run test:integration: PASS, 16 files / 139 tests
+- npm run test:e2e: PASS, 4 tests
+- npm run coverage: PASS, 52 files / 431 tests (serialized to avoid process-test starvation)
+  Statements 95.74%, branches 87.62%, functions 98.85%, lines 95.74%
+  Runtime secret scan: 100% statements/lines/functions, 82.35% branches
+- npm run build: PASS
+- npm run security: PASS, secret scan clean and 0 production vulnerabilities
+- git diff --check: PASS
+
+Final full-SHA verification and independent F1-F4 decisions are recorded after the Task 14 commit.

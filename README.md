@@ -135,8 +135,9 @@ The default Jira query is:
 assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC
 ```
 
-Only issues visible to the authenticated Jira user can be returned. Keep queries and polling bounds
-small enough for a local workflow.
+Only issues visible to the authenticated Jira user can be returned. The open Agent workspace polls
+Jira and the selected Bitbucket PR repository at a fixed 60-second interval, only while the tab is
+visible, and coalesces overlapping requests. Manual refresh remains available.
 
 ## What leaves the machine
 
@@ -165,9 +166,11 @@ neogent persists non-secret configuration in `neogent.config.json` and durable j
 the sanitized Jira issue, state transitions, bounded patch preview and validation output, exact
 approval payload/digests, protected-action status, and a redacted hash-chained audit ledger. Files are
 permission-restricted, writes are atomic, and corrupt state fails closed instead of being replaced.
+Before validation or approval, added patch lines pass a credential-pattern scan. A finding records
+only a count, marks the job `validation_failed`, and prevents commit or remote-action approval.
 
-Failed or cancelled worktrees are preserved for inspection. The UI/audit record provides recovery
-commands equivalent to:
+Failed or cancelled worktrees are preserved for inspection. The UI's **Recovery and cleanup** panel
+shows and copies recovery commands equivalent to:
 
 ```bash
 git worktree remove <isolated-worktree>

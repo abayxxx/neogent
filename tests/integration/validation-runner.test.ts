@@ -1,4 +1,4 @@
-import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -30,7 +30,7 @@ function runner(options: Partial<ConstructorParameters<typeof ValidationRunner>[
     outputBytes: 256,
     privateRoot: undefined,
     sandbox: new ControlledSandbox(),
-    timeoutMs: 2_000,
+    timeoutMs: 15_000,
     ...options,
   });
 }
@@ -94,7 +94,7 @@ describe("restricted validation runner", () => {
     );
     // Leave enough startup headroom for this real-process probe when the full
     // integration suite is concurrently exercising many Git subprocesses.
-    const service = runner({ timeoutMs: 3_000 });
+    const service = runner({ timeoutMs: 5_000 });
     const manifest = await service.snapshot(root, ["test"]);
     const result = await service.run({ cwd: root, manifest, name: "test" }).result;
     expect(result.status).toBe("timed_out");
@@ -143,7 +143,7 @@ if (process.env.PROBE_CHILD === "1") {
     await writeFile(path.join(root, "package.json"), '{"scripts":{"test":"vitest run"}}');
     // This is a real descendant-process probe. A multi-second deadline avoids
     // mistaking host scheduling pressure for a failed child startup.
-    const service = runner({ timeoutMs: 3_000 });
+    const service = runner({ timeoutMs: 8_000 });
     const manifest = await service.snapshot(root, ["test"]);
 
     const started = Date.now();
@@ -151,8 +151,8 @@ if (process.env.PROBE_CHILD === "1") {
 
     expect(result.status).toBe("timed_out");
     expect(result.stderr).toBe("");
-    expect(Date.now() - started).toBeGreaterThanOrEqual(3_075);
-    expect(Date.now() - started).toBeLessThan(5_000);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(8_075);
+    expect(Date.now() - started).toBeLessThan(10_000);
     await expect(readFile(path.join(root, "descendant.ready"), "utf8")).resolves.toBe("ready");
     const pid = Number(await readFile(path.join(root, "descendant.pid"), "utf8"));
     await expect
@@ -307,8 +307,9 @@ if (process.env.PROBE_CHILD === "1") {
     async () => {
       const root = await makeTempDirectory();
       const outside = await makeTempDirectory();
+      const isolatedHome = await makeTempDirectory();
       const externalSentinel = path.join(outside, "tmp-sentinel");
-      const homeSentinel = path.join(process.env.HOME ?? outside, "neogent-home-sentinel");
+      const homeSentinel = path.join(isolatedHome, "home-sentinel");
       const writePath = path.join(outside, "external-write");
       await writeFile(externalSentinel, "EXTERNAL_SECRET");
       await writeFile(homeSentinel, "HOME_SECRET");
@@ -365,7 +366,6 @@ touch "${writePath}" 2>/dev/null || true
         await expect(readFile(writePath)).rejects.toMatchObject({ code: "ENOENT" });
         expect(networkRequests).toBe(0);
       } finally {
-        await rm(homeSentinel, { force: true });
         await new Promise<void>((resolve, reject) =>
           server.close((error) => (error ? reject(error) : resolve())),
         );

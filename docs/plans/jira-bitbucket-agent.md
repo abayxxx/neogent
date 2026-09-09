@@ -193,7 +193,7 @@ Your next move: choose direct execution or an optional high-accuracy plan review
   QA scenarios: happy: follow setup documentation against fake/local services and reach connection-health screen; failure: omit each credential/runner prerequisite and confirm documented error/recovery matches UI. Evidence `docs/evidence/task-13-jira-bitbucket-agent.log`.
   Commit: Y | `docs: document integrations automation and safety`
 
-- [ ] 14. Prove the complete workflow and release gates
+- [x] 14. Prove the complete workflow and release gates
   What to do / Must NOT do: Add narrative E2E fixtures that boot the built app, fake Jira/Bitbucket/model/Codex boundaries, create a temporary Git repository, execute a bug job through manual approval, execute one enabled auto-action scenario, restart/recover a waiting job, and summarize an existing PR. Capture audit/action/network evidence. Do not use real external accounts, credentials, user repositories, fixed ports, or self-reported runner success.
   Parallelization: Wave 4 | Blocked by: 12, 13 | Blocks: final verification wave
   References: entire implemented surface; scripts from Todo 1; policies/state from Todo 4; API from Todo 11; UI from Todo 12.

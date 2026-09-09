@@ -161,6 +161,7 @@ vi.mock("../../server/actions/git-commit.ts", () => ({
 }));
 
 vi.mock("../../server/integrations/bitbucket-branch-proof.ts", () => ({
+  createLocalBranchInspectionRunner: () => ({ run: vi.fn() }),
   createBranchProofVerifier: () => ({
     issue: async (jobId: string) => ({
       schema: "neogent.completed-jira-branch.v2",
@@ -662,5 +663,28 @@ describe("default orchestration service", () => {
     ).resolves.toMatchObject({
       execution: { status: "validation_failed" },
     });
+
+    fixture.validationStatus = "passed";
+    fixture.artifactDiff = `diff --git a/leak.ts b/leak.ts\n+TOKEN=${[
+      "ghp",
+      "AbCdEf0123456789AbCdEf0123456789AbCdEf",
+    ].join("_")}\n`;
+    const secretApi = await createApi();
+    await secretApi.refreshInbox();
+    const secret = await secretApi.executeIssue({ issueKey: "APP-1" });
+    const blockedSecret = await waitForState(secretApi, secret.id, "validation_failed");
+    expect(blockedSecret).toMatchObject({
+      execution: {
+        status: "validation_failed",
+        validations: [
+          {
+            name: "secret_scan",
+            status: "failed",
+            output: expect.not.stringContaining("ghp_"),
+          },
+        ],
+      },
+    });
+    expect(blockedSecret).not.toHaveProperty("pendingApproval");
   });
 });
