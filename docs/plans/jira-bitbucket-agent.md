@@ -203,10 +203,10 @@ Your next move: choose direct execution or an optional high-accuracy plan review
 
 ## Final verification wave
 > Runs in parallel after ALL todos. ALL must APPROVE. Surface results and wait for the user's explicit okay before declaring complete.
-- [ ] F1. Plan compliance audit: independently map every Must have/Must NOT have and todo acceptance criterion to current-SHA evidence; reject missing, stale, or self-reported-only evidence.
-- [ ] F2. Code quality and security review: review current full SHA for correctness, strict typing, credential leakage, prompt injection, CSRF/SSRF, path escape, command execution, approval replay, concurrency, cancellation, and missing tests; all Critical/High findings resolved.
-- [ ] F3. Real manual QA: boot the production build with fake external services, drive the browser through manual issue execution and read-only PR summary, capture screenshots/network/audit artifacts, and confirm the active checkout is unchanged.
-- [ ] F4. Scope fidelity: prove Data Center/webhooks/PR mutation/merge/approve/force-push/arbitrary-shell/dependency-install behavior is absent and every action toggle defaults off.
+- [x] F1. Plan compliance audit: independently map every Must have/Must NOT have and todo acceptance criterion to current-SHA evidence; reject missing, stale, or self-reported-only evidence.
+- [x] F2. Code quality and security review: review current full SHA for correctness, strict typing, credential leakage, prompt injection, CSRF/SSRF, path escape, command execution, approval replay, concurrency, cancellation, and missing tests; all Critical/High findings resolved.
+- [x] F3. Real manual QA: boot the production build with fake external services, drive the browser through manual issue execution and read-only PR summary, capture screenshots/network/audit artifacts, and confirm the active checkout is unchanged.
+- [x] F4. Scope fidelity: prove Data Center/webhooks/PR mutation/merge/approve/force-push/arbitrary-shell/dependency-install behavior is absent and every action toggle defaults off.
 
 ## Commit strategy
 

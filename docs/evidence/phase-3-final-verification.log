@@ -1,0 +1,44 @@
+Phase 3 final verification
+Date: 2026-09-09 (Asia/Jakarta)
+Tested implementation commit: 3fda527029f2f21b59eb042c2e457647867d5c2e
+
+Final gate on the exact implementation commit
+- npm run lint: PASS, 141 files
+- npm run typecheck: PASS
+- npm test: PASS, 36 files / 292 tests
+- npm run test:integration: PASS, 16 files / 139 tests
+- npm run test:e2e: PASS, 4 tests
+- npm run coverage: PASS, 52 files / 431 tests
+  Statements 95.74%, branches 87.61%, functions 98.85%, lines 95.74%
+  Runtime secret scan: 100% statements/lines/functions, 82.35% branches
+- npm run build: PASS
+- npm run security: PASS, repository secret scan clean and 0 production vulnerabilities
+- git diff --check: PASS
+
+Final verification decisions
+- F1 plan compliance: APPROVE. Independent audit mapped Todo 14 and final-scope requirements
+  to current candidate evidence; no missing or stale release blocker remained.
+- F2 code quality and security: APPROVE. Independent review found no Critical or High issue.
+  The final harness-only serialization delta was separately reviewed and approved without changing
+  production concurrency, timeouts, assertions, or test coverage.
+- F3 real manual QA: PASS. The built application completed manual-default, enabled-auto-action,
+  restart/recovery, stale/replayed approval rejection, and read-only PR-summary browser flows using
+  fake external services and real temporary Git repositories.
+- F4 scope fidelity: APPROVE. Existing PR behavior remained read-only; Bitbucket mutation count was
+  zero; unsupported Data Center, webhooks, merge, approve, force-push, arbitrary-shell, and
+  dependency-install behavior was absent; remote/durable action toggles defaulted off.
+
+Safety and evidence
+- No real Jira, Bitbucket, model, or CLI account was used.
+- Test HOME, Git config, state, repositories, and worktrees lived in guarded, canonical temporary
+  roots. Cleanup rejected paths outside the exact neogent test prefixes.
+- Validation sandbox tests used isolated temporary sentinels and did not create or delete files in
+  the user's real HOME.
+- Active checkout SHA-256 before and after the narrative flow matched:
+  f849004bcd2ae6e4dc55d045c89934a35f601980038076ddca49b36e356be936
+- Evidence: docs/evidence/task-14-jira-bitbucket-agent.log,
+  docs/evidence/task-14-manual-flow.png, docs/evidence/task-14-pr-summary.png, and
+  docs/evidence/task-14-network-audit.json.
+- The evidence-only follow-up commit is intentionally not the tested implementation SHA; embedding
+  a commit's own SHA inside that same commit is self-referential. No production code changes follow
+  the tested implementation commit.

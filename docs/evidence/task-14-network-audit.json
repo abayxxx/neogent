@@ -90,7 +90,7 @@
   "summaryPreviewSha256": "ace9873b1664486f7d9673e30eeac0cb89b0ebdce0d44078c6fdb72b23669274",
   "modelInputSha256": "ace9873b1664486f7d9673e30eeac0cb89b0ebdce0d44078c6fdb72b23669274",
   "auditEventCount": 42,
-  "activeCheckoutSha256Before": "41e2f67ee82194aec9b883889b12a6e8b69d91024fb649ba72e7c6c19e418225",
-  "activeCheckoutSha256After": "41e2f67ee82194aec9b883889b12a6e8b69d91024fb649ba72e7c6c19e418225",
+  "activeCheckoutSha256Before": "f849004bcd2ae6e4dc55d045c89934a35f601980038076ddca49b36e356be936",
+  "activeCheckoutSha256After": "f849004bcd2ae6e4dc55d045c89934a35f601980038076ddca49b36e356be936",
   "restartRecoveredWaitingJob": true
 }
