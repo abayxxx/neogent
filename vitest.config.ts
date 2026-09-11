@@ -46,6 +46,7 @@ export default defineConfig({
         "server/security/**/*.ts",
         "server/summaries/**/*.ts",
         "server/validation/**/*.ts",
+        "server/v2/**/*.ts",
         "server/workspaces/**/*.ts",
       ],
       provider: "v8",

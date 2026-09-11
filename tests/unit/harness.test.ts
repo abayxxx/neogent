@@ -22,12 +22,14 @@ describe("quality harness", () => {
     expect(packageJson.scripts?.lint).toBe("biome check .");
   });
 
-  it("allocates an ephemeral port for each Playwright run", async () => {
-    const configSource = await readFile(path.resolve("playwright.config.ts"), "utf8");
+  it("verifies v2 executable and test:e2e entry", async () => {
+    const packageJson = JSON.parse(await readFile(path.resolve("package.json"), "utf8")) as {
+      bin?: Record<string, string>;
+      scripts?: Record<string, string>;
+    };
 
-    expect(configSource).not.toContain("4173");
-    expect(configSource).toMatch(/listen\(\s*0\s*,/);
-    expect(configSource).toContain("process.env.NEOGENT_E2E_PORT = String(port)");
+    expect(packageJson.bin?.neogent).toBe("./bin/neogent.mjs");
+    expect(packageJson.scripts?.["test:e2e"]).toContain("tests/integration/tui-process.test.ts");
   });
 
   it("enforces coverage thresholds per file and measures external contracts", async () => {
