@@ -12,6 +12,7 @@ import { ClaudeBackend } from "./backends/claude.ts";
 import { CodexBackend } from "./backends/codex.ts";
 import { NineRouterBackend } from "./backends/nine-router.ts";
 import type { CodingAgentBackend } from "./backends/types.ts";
+import { openUrlInBrowser } from "./browser.ts";
 import {
   type AttachedFileContext,
   buildContextSnapshot,
@@ -19,6 +20,7 @@ import {
   checkContextSufficiency,
   readLocalContextFile,
 } from "./context.ts";
+import { colorizeDiff } from "./diff.ts";
 import { type AgentEvent, AgentEventHub } from "./events.ts";
 import { type ResolvedGitContext, resolveGitContext } from "./git-context.ts";
 import {
@@ -33,6 +35,7 @@ import {
   saveJiraBinding,
   validateIssueBinding,
 } from "./jira-binding.ts";
+import { promptSelect, type SelectorOption } from "./selector.ts";
 import { applyV1Import, previewV1Settings, type V1ImportPreview } from "./v1-import.ts";
 import { runWorktreeValidations, scanPatchForSecrets } from "./validation.ts";
 import {
@@ -318,6 +321,9 @@ export class NeogentTUI {
       case "tasks":
         return this.commandTasks();
 
+      case "diff":
+        return this.commandDiff();
+
       case "refresh":
         return this.commandRefresh();
 
@@ -364,7 +370,8 @@ export class NeogentTUI {
       "  /binding set <KEYS...>      - Set allowed Jira project keys (e.g. /binding set PROJ CORE)",
       "  /tasks                      - List assigned Jira tasks for current repository binding",
       "  /refresh                    - Refresh tasks from Jira Cloud",
-      "  /run <number-or-key>        - Run coding agent on selected task (e.g. /run 1 or /run PROJ-123)",
+      "  /run [number-or-key]        - Run task (interactive selector if key omitted)",
+      "  /diff                       - Display syntax-highlighted review diff for active job",
       "  /status                     - Display current workspace, active job, and agent status",
       "  /context show               - Show bounded task context snapshot",
       "  /context add <text>         - Append user clarification text to context",
@@ -581,6 +588,23 @@ export class NeogentTUI {
     return "Usage: /binding show | /binding set <PROJECT_KEYS...>";
   }
 
+  private async commandDiff(): Promise<string> {
+    if (!this.#activeJob) {
+      return "No active job. Run /run <task> first.";
+    }
+    if (!this.#activeJob.worktreePath) {
+      return "No worktree path associated with active job.";
+    }
+
+    const patch = await captureWorktreeDiff(this.#activeJob.worktreePath);
+    if (!patch.trim()) {
+      return `No textual diff found in worktree for ${this.#activeJob.issueKey}.`;
+    }
+
+    const colored = colorizeDiff(patch);
+    return `\n=== Diff: ${this.#activeJob.issueKey} ===\n${colored}\n==============================`;
+  }
+
   private commandTasks(): string {
     if (!this.#jiraBinding || this.#jiraBinding.projectKeys.length === 0) {
       return "Cannot list tasks: No Jira project binding configured. Run /binding set <PROJECT_KEY> first.";
@@ -626,10 +650,7 @@ export class NeogentTUI {
   }
 
   private async commandRun(target: string): Promise<string> {
-    const trimmedTarget = target.trim();
-    if (!trimmedTarget) {
-      return "Usage: /run <task-number-or-issue-key>";
-    }
+    let trimmedTarget = target.trim();
 
     if (!this.#jiraBinding || this.#jiraBinding.projectKeys.length === 0) {
       return "Action blocked: Repository has no explicit Jira project binding. Fails closed.";
@@ -639,11 +660,36 @@ export class NeogentTUI {
       return "Action blocked: Active checkout is dirty. Clean working directory required before starting worktree.";
     }
 
+    const hierarchy =
+      this.#taskHierarchy.length > 0 ? this.#taskHierarchy : formatTaskHierarchy(this.#tasks);
+
+    // Interactive selector if no target provided
+    if (!trimmedTarget) {
+      if (hierarchy.length === 0) {
+        return "No tasks loaded. Run /refresh to poll assigned Jira tasks, or provide an issue key: /run <KEY>";
+      }
+      const options: SelectorOption<string>[] = hierarchy.map((item) => ({
+        label: `${item.task.key}: ${item.task.summary} (${item.task.status})`,
+        value: item.task.key,
+        description: item.task.summary,
+      }));
+
+      const chosenKey = await promptSelect({
+        message: "Select a Jira task to implement",
+        items: options,
+        input: this.#input,
+        output: this.#output,
+      });
+
+      if (!chosenKey) {
+        return "Task selection cancelled.";
+      }
+      trimmedTarget = chosenKey;
+    }
+
     // Resolve target either by list index or issue key
     let selectedTask: V2JiraTask | undefined;
     const indexNum = Number.parseInt(trimmedTarget, 10);
-    const hierarchy =
-      this.#taskHierarchy.length > 0 ? this.#taskHierarchy : formatTaskHierarchy(this.#tasks);
 
     if (!Number.isNaN(indexNum) && indexNum >= 1 && indexNum <= hierarchy.length) {
       selectedTask = hierarchy[indexNum - 1].task;
@@ -811,11 +857,15 @@ export class NeogentTUI {
 
       this.#events.complete(executionResult.summary, patchContent, executionResult.patchDigest);
 
+      const coloredPatch = colorizeDiff(patchContent);
       const finishCard =
         `\n─────────────────────────────────────────────────────────────────\n` +
-        `✔ Agent finished implementing task ${task.key}.\n` +
-        `--- Patch Preview ---\n${patchContent || "No changes detected on disk."}\n\n` +
-        `Next protected action: commit. Type /approve to commit changes, or /reject.\n` +
+        `\x1b[1m\x1b[32m✔\x1b[0m Agent finished implementing task ${task.key}.\n` +
+        `--- Patch Preview ---\n${coloredPatch || "No changes detected on disk."}\n\n` +
+        `Commands:\n` +
+        `  /diff    - View colored diff\n` +
+        `  /approve - Commit changes and continue pipeline\n` +
+        `  /reject  - Reject changes and keep preserved worktree\n` +
         `─────────────────────────────────────────────────────────────────`;
       this.writeln(finishCard);
       if (this.#readlineInterface) {
@@ -824,7 +874,7 @@ export class NeogentTUI {
 
       return (
         `Agent execution finished for ${task.key}. Patch generated and validated.\n` +
-        `Next protected action: commit. Type /approve to commit changes, or /reject.`
+        `Next protected action: commit. Type /approve to commit changes, /diff to inspect, or /reject.`
       );
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
@@ -965,7 +1015,11 @@ export class NeogentTUI {
 
     this.#completedActions.push(nextAction.action);
     if (nextAction.action === "create_pull_request") {
-      this.#lastPrUrl = result.detail;
+      const match = result.detail.match(/https?:\/\/[^\s]+/i);
+      const prUrl = match ? match[0] : result.detail;
+      this.#lastPrUrl = prUrl;
+      this.writeln(`\n\x1b[36mOpening Bitbucket Pull Request in browser:\x1b[0m ${prUrl}`);
+      void openUrlInBrowser(prUrl);
     }
 
     const remainingAction = getNextPendingAction(this.#completedActions);

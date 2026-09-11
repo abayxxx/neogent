@@ -766,6 +766,13 @@ describe("v2 Foreground TUI", () => {
     expect(noPatchShow).toContain("PROJ-NOPATCH");
     expect(noPatchShow).not.toContain("Patch Preview:");
 
+    // Test /diff command
+    expect(await tui.executeCommand("/diff")).toContain("No active job");
+
+    // Test interactive /run with no target on empty tasks
+    await tui.executeCommand("/binding set PROJ");
+    expect(await tui.executeCommand("/run")).toContain("No tasks loaded");
+
     tui.cleanup();
   });
 });
